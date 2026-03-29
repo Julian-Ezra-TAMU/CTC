@@ -52,4 +52,4 @@ no_col_name : true
 sampling: false
 sampling_ratio: 0.1
 
-debug_table_sample_ratio: 0.01
+debug_table_sample_ratio: 0.0001

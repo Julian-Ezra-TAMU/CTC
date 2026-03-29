@@ -63,6 +63,10 @@ class EHRProcessor(EHRProcessorBase):
     def __init__(self, cfg: DictConfig, ehr_info: EHRBase):
         super().__init__(cfg, ehr_info)
         self.tokenizer = get_tokenizer(cfg)
+        # tokenizer_path = self.dest_path / "tokenizer"
+        # self.tokenizer.save_pretrained(tokenizer_path)
+
+        # logger.info(f"Tokenizer saved to {tokenizer_path}")
         self.cohort = None
         self.num_bucket_dict = {} if cfg.data.value_type == 'num_bucket' else None
         self.day_tokens = torch.tensor([
@@ -112,6 +116,14 @@ class EHRProcessor(EHRProcessorBase):
         self.use_tables = sorted(cfg.data.use_tables)
 
     def extract_data(self):
+        file_name = f"{self.cfg.data_name}.h5"
+        h5_path = self.dest_path / file_name
+
+
+        if h5_path.exists():
+            logger.info(f"[SKIP] HDF5 already exists: {h5_path}")
+            return
+            
         """Extract and process raw EHR data, saving to HDF5."""
         self.start_time = time.time()
         self._log_memory_usage("Starting extract_data")
@@ -241,7 +253,7 @@ class EHRProcessor(EHRProcessorBase):
         
         logger.info(f"Processing table '{table_name}' with sample ratio: {sample_ratio}")
         
-        for chunk in pd.read_csv(self.data_path / table_info['fname'], chunksize=chunk_size, low_memory=False):
+        for i, chunk in enumerate(pd.read_csv(self.data_path / table_info['fname'], chunksize=chunk_size, low_memory=False)):
             # debugging 모드일 때 청크의 일부만 샘플링
             if sample_ratio < 1.0:
                 original_size = len(chunk)
@@ -249,7 +261,8 @@ class EHRProcessor(EHRProcessorBase):
                 logger.info(f"Sampled {len(chunk)}/{original_size} rows from chunk in table '{table_name}'")
             
             # 안전한 datetime 변환
-            chunk = self._ensure_datetime(chunk, table_info['timestamp'])
+            if self.cfg.data_name.lower() != "eicu":
+                chunk = self._ensure_datetime(chunk, table_info['timestamp'])
             
             # datetime 변환 실패한 행 처리
             failed_conversion = chunk[table_info['timestamp']].isna()
@@ -320,9 +333,10 @@ class EHRProcessor(EHRProcessorBase):
             table = table[table[self.stayid_key].isin(self.cohort[self.stayid_key])]
         
         # datetime 타입 확인 및 변환
-        table = self._ensure_datetime(table, time_stamp_key)
-        table = self._ensure_datetime(table, 'intime')
-        table = self._ensure_datetime(table, 'outtime')
+        if self.cfg.data_name.lower() != "eicu":
+            table = self._ensure_datetime(table, time_stamp_key)
+            table = self._ensure_datetime(table, 'intime')
+            table = self._ensure_datetime(table, 'outtime')
         
         # NaN 값 제거
         table = table.dropna(subset=[time_stamp_key, 'intime', 'outtime'])
@@ -338,7 +352,16 @@ class EHRProcessor(EHRProcessorBase):
         
         # 시간 조건 확인
         time_condition = (table[time_stamp_key] >= table['intime']) & (table[time_stamp_key] <= table['outtime'])
-        valid_time_mask = time_condition
+        if self.cfg.data_name.lower() == "eicu":
+            valid_time_mask = (
+                (table[time_stamp_key] >= 0) &
+                (table[time_stamp_key] <= table['outtime'])
+            )
+        else:
+            valid_time_mask = (
+                (table[time_stamp_key] >= table['intime']) &
+                (table[time_stamp_key] <= table['outtime'])
+            )
         invalid_time_count = (~valid_time_mask).sum()
         
         if invalid_time_count > 0:
@@ -357,8 +380,9 @@ class EHRProcessor(EHRProcessorBase):
             logger.info(f"Time filtering retention rate: {retention_rate:.2f}%")
         
         # 시간 정보를 별도 컬럼으로 저장 (토큰화에 사용)
-        table['event_datetime'] = table[time_stamp_key]
-        table['icu_intime'] = table['intime']
+        if self.cfg.data_name.lower() != "eicu":
+            table['event_datetime'] = table[time_stamp_key]
+            table['icu_intime'] = table['intime']
         
         if self.cfg.data.timeoffset == 'abs':
             try:
@@ -369,13 +393,28 @@ class EHRProcessor(EHRProcessorBase):
                 time_diff = table[time_stamp_key] - table['intime']
                 table['time'] = (time_diff.dt.total_seconds() / 60).round(4)
         elif self.cfg.data.timeoffset == 'datetime':
-            table['time'] = table[time_stamp_key]
-            # 안전한 날짜 계산
-            try:
-                table['day_passed'] = (table[time_stamp_key].dt.date - table['intime'].dt.date).dt.days
-            except AttributeError:
-                # fallback: 직접 계산
-                table['day_passed'] = (table[time_stamp_key] - table['intime']).dt.days
+
+            if self.cfg.data_name.lower() == "eicu":
+                # 🔥 eICU: everything is already in minutes (offset space)
+                table['time'] = table[time_stamp_key].astype(float)
+
+                # compute day from minutes (NO datetime)
+                #table['day_passed'] = (table[time_stamp_key] // (60 * 24)).astype(int) + 1
+
+            else:
+                # 🔥 MIMIC / HIRID: true datetime
+                table['time'] = table[time_stamp_key]
+
+                try:
+                    table['day_passed'] = (
+                        (table[time_stamp_key].dt.date - table['intime'].dt.date)
+                        .dt.days
+                    )
+                except AttributeError:
+                    # fallback if .dt.date fails
+                    table['day_passed'] = (
+                        (table[time_stamp_key] - table['intime']).dt.days
+                    )
         else:
             raise ValueError(f"Invalid data.timeoffset: {self.cfg.data.timeoffset}")
         
@@ -530,6 +569,9 @@ class EHRProcessor(EHRProcessorBase):
                 ehr_g = temp_h5.create_group('ehr')
                 for stay_id, group in chunk_data:
                     # 데이터가 비어있지 않은지 확인
+                    if getattr(self.cfg, "debugging_mode", False) and chunk_idx == 0:
+                        demo_str = self._make_base_info(stay_id)
+                        print(f"[DEMO CHECK] stay_id={stay_id} → {demo_str}", flush=True)
                     if len(group) == 0:
                         continue
                     
@@ -543,7 +585,7 @@ class EHRProcessor(EHRProcessorBase):
                     
                     # datetime 정보 저장 (시간 토큰 생성용)
                     #breakpoint()
-                    if 'time' in group.columns and 'intime' in group.columns:
+                    if self.cfg.data_name.lower() != "eicu":
                         event_datetimes = []
                         icu_intimes = []
                         for _, row in group.iterrows():
@@ -563,7 +605,10 @@ class EHRProcessor(EHRProcessorBase):
                         valueuoms = group['valueuom'].fillna('').astype(str).values
                         stay_g.create_dataset('valueuom', data=valueuoms, dtype=h5py.string_dtype(encoding='utf-8'), compression="gzip")
                     
-                    stay_g.create_dataset('base_info', data=self._make_base_info(stay_id))
+                    stay_g.create_dataset(
+                        'base_info',
+                        data=np.array(self._make_base_info(stay_id), dtype=h5py.string_dtype(encoding='utf-8'))
+                    )
                     processed_stays.append(stay_id)
             
             if not processed_stays:
@@ -905,7 +950,7 @@ class EHRProcessor(EHRProcessorBase):
                         if split == "test":
                             unique_tokens_chunk = torch.cat((unique_tokens_chunk, event_data['prompt_tokens'].to(torch.int32))).unique()
                             unique_tokens_chunk = torch.cat((unique_tokens_chunk, event_data['lab_tokens'].to(torch.int32))).unique()
-            breakpoint()
+            #breakpoint()
             return hf_dataset, unique_tokens_chunk
         
         # 병렬로 청크 처리
@@ -974,20 +1019,41 @@ class EHRProcessor(EHRProcessorBase):
         
         for i, (time, tablename, itemname) in enumerate(zip(times, tablenames, itemnames)):
             # 시간 토큰 생성
-            time_tokens = []
-            if event_datetimes and icu_intimes and i < len(event_datetimes) and i < len(icu_intimes):
-                time_tokens = self._generate_time_tokens(event_datetimes[i], icu_intimes[i])
+            if self.cfg.data_name.lower() == "eicu":
+                minutes = int(float(time))
+
+                day = minutes // (60 * 24) + 1
+                hour = (minutes % (60 * 24)) // 60
+                minute = (minutes % 60) // 10 * 10
+
+                weekday_names = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+                start_weekday = 0  # or random per stay
+
+                weekday = weekday_names[(start_weekday + day - 1) % 7]
+
+                time_tokens = [
+                    f'[DAY_{day}]',
+                    f'[{weekday}]',
+                    f'[{hour:02d}h]',
+                    f'[{minute:02d}m]'
+                ]
+
             else:
-                # fallback: 절대 시간 방식
-                if self.cfg.data.timeoffset == 'abs':
-                    time_gap = int(float(time)) - prev_time if prev_time is not None else int(float(time))
-                    time_tokens = [f'[{time_gap}]']
+                # original logic (MIMIC / HIRID)
+                if event_datetimes and icu_intimes and i < len(event_datetimes) and i < len(icu_intimes):
+                    time_tokens = self._generate_time_tokens(event_datetimes[i], icu_intimes[i])
                 else:
-                    time_tokens = [time]
+                    if self.cfg.data.timeoffset == 'abs':
+                        time_gap = int(float(time)) - prev_time if prev_time is not None else int(float(time))
+                        time_tokens = [f'[{time_gap}]']
+                    else:
+                        time_tokens = [time]
             
             # 이벤트 텍스트 생성: [시간토큰들] + [tablename] + [itemname] + [value] + [valueuom]
+
             event_text = time_tokens + [tablename, itemname]
             
+            # print("TIME TOKENS:", time_tokens)
             # value 추가 (있는 경우)
             if values and i < len(values) and values[i] not in ('', 'nan', 'None'):
                 event_text.append(values[i])
@@ -1060,20 +1126,39 @@ class EHRProcessor(EHRProcessorBase):
         
         for i, (time, tablename, itemname) in enumerate(zip(times, tablenames, itemnames)):
             # 시간 토큰 생성
-            time_tokens = []
-            if event_datetimes and icu_intimes and i < len(event_datetimes) and i < len(icu_intimes):
-                time_tokens = self._generate_time_tokens(event_datetimes[i], icu_intimes[i])
+            if self.cfg.data_name.lower() == "eicu":
+
+                minutes = int(float(time))
+
+                day = minutes // (60 * 24) + 1
+                hour = (minutes % (60 * 24)) // 60
+                minute = (minutes % 60) // 10 * 10
+                #print(f"[DAY_{day}] [{hour:02d}h] [{minute:02d}m]")
+                weekday_names = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+                start_weekday = 0  # or random per stay
+
+                weekday = weekday_names[(start_weekday + day - 1) % 7]
+
+                time_tokens = [
+                    f'[DAY_{day}]',
+                    f'[{weekday}]',
+                    f'[{hour:02d}h]',
+                    f'[{minute:02d}m]'
+                ]
+
             else:
-                # fallback: 절대 시간 방식
-                if self.cfg.data.timeoffset == 'abs':
-                    time_gap = int(float(time)) - prev_time if prev_time is not None else int(float(time))
-                    time_tokens = [f'[{time_gap}]']
+                if event_datetimes and icu_intimes and i < len(event_datetimes) and i < len(icu_intimes):
+                    time_tokens = self._generate_time_tokens(event_datetimes[i], icu_intimes[i])
                 else:
-                    time_tokens = [time]
+                    if self.cfg.data.timeoffset == 'abs':
+                        time_gap = int(float(time)) - prev_time if prev_time is not None else int(float(time))
+                        time_tokens = [f'[{time_gap}]']
+                    else:
+                        time_tokens = [time]
             
             # 이벤트 텍스트 생성: [시간토큰들] + [tablename] + [itemname] + [value] + [valueuom]
             event_text = time_tokens + [tablename, itemname]
-            
+            #print("TIME TOKENS:", time_tokens)
             # value 추가 (있는 경우)
             current_value = None
             if values and i < len(values) and values[i] not in ('', 'nan', 'None', '_ _ _', '___'):
@@ -1109,7 +1194,6 @@ class EHRProcessor(EHRProcessorBase):
                     if lab_value is None:
                         logger.warning(f"Skipping non-numeric lab value for {itemname}: {values[i] if values and i < len(values) else 'N/A'}")
                         continue
-                    
                     results.append({
                         'prompt_tokens': final_prompt.to(torch.int32),
                         'lab_tokens': event_toks.to(torch.int32),
@@ -1164,6 +1248,7 @@ class EHRProcessor(EHRProcessorBase):
         
         for j, c in enumerate(event_text):
             if c not in ('', 'nan', 'None'):
+                
                 current_text = str(c)
                 
                 # 숫자 버킷팅 처리 (value 부분에만 적용)
@@ -1238,6 +1323,47 @@ class EHRProcessor(EHRProcessorBase):
 
 class MIMICProcessor(EHRProcessor):
     """Processor for MIMIC-IV dataset."""
+    def _set_cohort(self) -> pd.DataFrame:
+        icu = pd.read_csv(self.data_path / self.ehr_info.icustay_fname)
+        icu = self._make_compatible(icu)
+
+        # --- load demographic tables ---
+        patients = pd.read_csv(self.data_path / "hosp" / "patients.csv")[
+            ['subject_id', 'gender', 'anchor_age']
+        ]
+
+        admissions = pd.read_csv(self.data_path / "hosp" / "admissions.csv")[
+            ['subject_id', 'hadm_id', 'race']
+        ]
+
+        # --- merge to stay-level ---
+        demo = (
+            icu[[self.stayid_key, 'subject_id', 'hadm_id']]
+            .merge(patients, on='subject_id', how='left')
+            .merge(admissions, on=['subject_id', 'hadm_id'], how='left')
+        )
+
+        # --- normalize race ---
+        demo['race'] = demo['race'].apply(self._normalize_race)
+
+        # --- store ---
+        self.demographics = demo.set_index(self.stayid_key).to_dict('index')
+
+        return icu[icu['los'] >= (self.cfg.data.min_los / 24)]
+    def _normalize_race(self, r):
+        if pd.isna(r):
+            return "unknown"
+        r = str(r).lower()
+
+        if "white" in r:
+            return "white"
+        if "black" in r:
+            return "black"
+        if "hispanic" in r:
+            return "hispanic"
+        if "asian" in r:
+            return "asian"
+        return "other"
     def _table_specific_processing(self, table: pd.DataFrame, table_name: str, table_info: Dict) -> pd.DataFrame:
         if table_name == 'labevents' and getattr(self.cfg, 'use_10_labitems', False):
             table = table[table['itemid'].isin(table_info['itemid'])]
@@ -1250,22 +1376,118 @@ class MIMICProcessor(EHRProcessor):
             table = table.merge(table_detail, on='emar_id', how='left')
             table = table.rename(columns={table_info['item_col']: 'medication'})
         return table
+    def _make_base_info(self, stay_id: str) -> str:
+        demo = getattr(self, "demographics", {}).get(stay_id, None)
+        if demo is None:
+            return ""
+
+        parts = []
+
+        age = demo.get('anchor_age')
+        if pd.notna(age):
+            parts.append(f"age {int(age)}")
+
+        gender = demo.get('gender')
+        if pd.notna(gender):
+            parts.append(f"gender {gender}")
+
+        race = demo.get('race')
+        if pd.notna(race):
+            parts.append(f"race {race}")
+
+        return " | ".join(parts)
 
 class EICUProcessor(EHRProcessor):
     """Processor for eICU dataset."""
     def _make_compatible(self, icu: pd.DataFrame) -> pd.DataFrame:
         icu['los'] = icu['unitdischargeoffset'] / 60 / 24
         icu = icu.dropna(subset=['age'])
-        icu = icu.rename(columns={'unitadmittime24': 'intime', 'unitdischargeoffset': 'outtime'})
+        # icu = icu.rename(columns={'unitadmittime24': 'intime', 'unitdischargeoffset': 'outtime'})
+        icu['intime'] = 0
+        icu['outtime'] = icu['unitdischargeoffset']
         return icu
 
     def _table_specific_processing(self, table: pd.DataFrame, table_name: str, table_info: Dict) -> pd.DataFrame:
         if table_name == 'lab':
             table['labmeasurenamesystem'] = table['labmeasurenamesystem'].fillna(table['labmeasurenameinterface'])
-            table = table.drop(columns=['labmeasurenameinterface'])
+            #table = table.drop(columns=['labmeasurenameinterface'])
         elif table_name == 'medication':
             table['dosage'] = table['dosage'].str.replace(' ', ', ', regex=False)
         return table
+
+    def _set_cohort(self) -> pd.DataFrame:
+        # 🔥 eICU cohort comes from patient.csv
+
+        icu = pd.read_csv(self.data_path / "patient.csv")
+
+        # Make compatible (adds los, intime=0, outtime=offset)
+        icu = self._make_compatible(icu)
+
+        # ---- demographics (same table!) ----
+        demo = icu[[
+            self.stayid_key,  # patientunitstayid
+            'gender',
+            'age',
+            'ethnicity'
+        ]].copy()
+
+        demo['ethnicity'] = demo['ethnicity'].apply(self._normalize_ethnicity)
+
+        # store
+        self.demographics = demo.set_index(self.stayid_key).to_dict('index')
+
+        return icu[icu['los'] >= (self.cfg.data.min_los / 24)]
+    def _normalize_ethnicity(self, e):
+        if pd.isna(e):
+            return "unknown"
+        e = str(e).lower()
+
+        if "white" in e:
+            return "white"
+        if "black" in e:
+            return "black"
+        if "hispanic" in e:
+            return "hispanic"
+        if "asian" in e:
+            return "asian"
+        return "other"
+    
+    def _safe_age(self, age):
+        if pd.isna(age):
+            return None
+        
+        age = str(age).strip()
+
+        # handle special cases
+        if age.startswith('>'):
+            return 90
+        if '+' in age:
+            return int(age.replace('+', ''))
+
+        try:
+            return int(float(age))
+        except:
+            return None
+    def _make_base_info(self, stay_id: str) -> str:
+        demo = getattr(self, "demographics", {}).get(stay_id, None)
+        if demo is None:
+            return ""
+
+        parts = []
+
+        age = self._safe_age(demo.get('age'))
+        if age is not None:
+            parts.append(f"age {age}")
+
+        gender = demo.get('gender')
+        if pd.notna(gender):
+            parts.append(f"gender {gender}")
+
+        ethnicity = demo.get('ethnicity')
+        if pd.notna(ethnicity):
+            parts.append(f"race {ethnicity}")  # keep consistent with MIMIC
+
+        return " | ".join(parts)
 
 class HIRIDProcessor(EHRProcessor):
     """Processor for HIRID dataset."""

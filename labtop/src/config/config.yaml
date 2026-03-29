@@ -13,6 +13,7 @@ data_type : 'hf_dataset'
 
 # Destination               
 data_path : /nfs_data_storage/mimic-iv-3.0/physionet.org/files/mimiciv/3.0/
+
 dest_path : ../data/mimiciv/
 
 # dest_path
@@ -22,6 +23,8 @@ for_train : true
 
 mode : 
   debugging_mode : false
+
+
 
 
 # for xgboost and genhpf
@@ -44,4 +47,4 @@ use_10_labitems : false
 drop_duplicates_by : item_&text
 
 # debugging mode
-debugging_mode: true
+debugging_mode: false

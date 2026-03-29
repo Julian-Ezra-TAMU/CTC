@@ -1,0 +1,165 @@
+2026-03-23 11:15:08,164 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 11:15:43,816 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 11:15:44,252 - train - INFO - Initializing LabTOP Model
+2026-03-23 11:15:45,373 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 11:15:45,375 - train - INFO - Initializing Trainer
+2026-03-23 11:16:21,493 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 11:16:21,918 - train - INFO - Initializing LabTOP Model
+2026-03-23 11:16:23,030 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 11:16:23,031 - train - INFO - Initializing Trainer
+2026-03-23 11:39:25,688 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 11:39:26,115 - train - INFO - Initializing LabTOP Model
+2026-03-23 11:39:27,285 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 11:39:27,286 - train - INFO - Initializing Trainer
+2026-03-23 11:46:45,110 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 11:46:45,494 - train - INFO - Initializing LabTOP Model
+2026-03-23 11:46:46,560 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 11:46:46,561 - train - INFO - Initializing Trainer
+2026-03-23 11:53:32,764 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 11:53:32,793 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 11:53:32,980 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 11:53:33,019 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 11:53:33,199 - train - INFO - Initializing LabTOP Model
+2026-03-23 11:53:33,204 - train - INFO - Initializing LabTOP Model
+2026-03-23 11:53:33,396 - train - INFO - Initializing LabTOP Model
+2026-03-23 11:53:33,420 - train - INFO - Initializing LabTOP Model
+2026-03-23 11:53:34,675 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 11:53:34,677 - train - INFO - Initializing Trainer
+2026-03-23 11:53:34,677 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 11:53:34,679 - train - INFO - Initializing Trainer
+2026-03-23 11:53:34,866 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 11:53:34,867 - train - INFO - Initializing Trainer
+2026-03-23 11:53:34,935 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 11:53:34,937 - train - INFO - Initializing Trainer
+2026-03-23 14:50:59,207 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 14:50:59,226 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 14:50:59,275 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 14:50:59,423 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 14:50:59,617 - train - INFO - Initializing LabTOP Model
+2026-03-23 14:50:59,672 - train - INFO - Initializing LabTOP Model
+2026-03-23 14:50:59,689 - train - INFO - Initializing LabTOP Model
+2026-03-23 14:50:59,857 - train - INFO - Initializing LabTOP Model
+2026-03-23 14:51:01,137 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 14:51:01,138 - train - INFO - Initializing Trainer
+2026-03-23 14:51:01,193 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 14:51:01,194 - train - INFO - Initializing Trainer
+2026-03-23 14:51:01,211 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 14:51:01,212 - train - INFO - Initializing Trainer
+2026-03-23 14:51:01,421 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 14:51:01,423 - train - INFO - Initializing Trainer
+2026-03-23 14:52:30,081 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 14:52:30,085 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 14:52:30,131 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 14:52:30,369 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-23 14:52:30,493 - train - INFO - Initializing LabTOP Model
+2026-03-23 14:52:30,551 - train - INFO - Initializing LabTOP Model
+2026-03-23 14:52:30,685 - train - INFO - Initializing LabTOP Model
+2026-03-23 14:52:30,841 - train - INFO - Initializing LabTOP Model
+2026-03-23 14:52:31,981 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 14:52:31,983 - train - INFO - Initializing Trainer
+2026-03-23 14:52:32,039 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 14:52:32,041 - train - INFO - Initializing Trainer
+2026-03-23 14:52:32,187 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 14:52:32,189 - train - INFO - Initializing Trainer
+2026-03-23 14:52:32,340 - train - INFO - Optimizer and Loss Initialization
+2026-03-23 14:52:32,342 - train - INFO - Initializing Trainer
+2026-03-26 18:43:49,744 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-26 18:43:49,750 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-26 18:43:49,766 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-26 18:43:49,889 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-26 18:43:50,168 - train - INFO - Initializing LabTOP Model
+2026-03-26 18:43:50,175 - train - INFO - Initializing LabTOP Model
+2026-03-26 18:43:50,235 - train - INFO - Initializing LabTOP Model
+2026-03-26 18:43:50,327 - train - INFO - Initializing LabTOP Model
+2026-03-26 18:43:51,691 - train - INFO - Optimizer and Loss Initialization
+2026-03-26 18:43:51,692 - train - INFO - Optimizer and Loss Initialization
+2026-03-26 18:43:51,693 - train - INFO - Initializing Trainer
+2026-03-26 18:43:51,693 - train - INFO - Initializing Trainer
+2026-03-26 18:43:51,749 - train - INFO - Optimizer and Loss Initialization
+2026-03-26 18:43:51,750 - train - INFO - Initializing Trainer
+2026-03-26 18:43:51,845 - train - INFO - Optimizer and Loss Initialization
+2026-03-26 18:43:51,846 - train - INFO - Initializing Trainer
+2026-03-26 18:45:37,486 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-26 18:45:37,544 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-26 18:45:37,598 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-26 18:45:37,615 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-26 18:45:37,914 - train - INFO - Initializing LabTOP Model
+2026-03-26 18:45:37,976 - train - INFO - Initializing LabTOP Model
+2026-03-26 18:45:38,029 - train - INFO - Initializing LabTOP Model
+2026-03-26 18:45:38,034 - train - INFO - Initializing LabTOP Model
+2026-03-26 18:45:39,425 - train - INFO - Optimizer and Loss Initialization
+2026-03-26 18:45:39,426 - train - INFO - Initializing Trainer
+2026-03-26 18:45:39,479 - train - INFO - Optimizer and Loss Initialization
+2026-03-26 18:45:39,480 - train - INFO - Initializing Trainer
+2026-03-26 18:45:39,530 - train - INFO - Optimizer and Loss Initialization
+2026-03-26 18:45:39,531 - train - INFO - Initializing Trainer
+2026-03-26 18:45:39,556 - train - INFO - Optimizer and Loss Initialization
+2026-03-26 18:45:39,558 - train - INFO - Initializing Trainer
+2026-03-28 22:56:07,286 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 22:56:07,290 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 22:56:07,296 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 22:56:07,389 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 22:57:34,527 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 22:57:34,546 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 22:57:34,594 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 22:57:34,813 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 22:57:35,000 - train - INFO - Initializing LabTOP Model
+2026-03-28 22:57:35,002 - train - INFO - Initializing LabTOP Model
+2026-03-28 22:57:35,003 - train - INFO - Initializing LabTOP Model
+2026-03-28 22:57:35,268 - train - INFO - Initializing LabTOP Model
+2026-03-28 22:57:36,513 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 22:57:36,514 - train - INFO - Initializing Trainer
+2026-03-28 22:57:36,518 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 22:57:36,519 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 22:57:36,520 - train - INFO - Initializing Trainer
+2026-03-28 22:57:36,521 - train - INFO - Initializing Trainer
+2026-03-28 22:57:36,795 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 22:57:36,798 - train - INFO - Initializing Trainer
+2026-03-28 23:03:04,302 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 23:03:04,357 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 23:03:04,517 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 23:03:04,608 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 23:03:04,717 - train - INFO - Initializing LabTOP Model
+2026-03-28 23:03:04,780 - train - INFO - Initializing LabTOP Model
+2026-03-28 23:03:04,955 - train - INFO - Initializing LabTOP Model
+2026-03-28 23:03:05,026 - train - INFO - Initializing LabTOP Model
+2026-03-28 23:03:06,215 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 23:03:06,216 - train - INFO - Initializing Trainer
+2026-03-28 23:03:06,248 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 23:03:06,250 - train - INFO - Initializing Trainer
+2026-03-28 23:03:06,429 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 23:03:06,431 - train - INFO - Initializing Trainer
+2026-03-28 23:03:06,566 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 23:03:06,569 - train - INFO - Initializing Trainer
+2026-03-28 23:04:03,924 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 23:04:03,987 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 23:04:03,991 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 23:04:04,040 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-28 23:04:04,347 - train - INFO - Initializing LabTOP Model
+2026-03-28 23:04:04,408 - train - INFO - Initializing LabTOP Model
+2026-03-28 23:04:04,423 - train - INFO - Initializing LabTOP Model
+2026-03-28 23:04:04,467 - train - INFO - Initializing LabTOP Model
+2026-03-28 23:04:05,872 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 23:04:05,874 - train - INFO - Initializing Trainer
+2026-03-28 23:04:05,878 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 23:04:05,880 - train - INFO - Initializing Trainer
+2026-03-28 23:04:05,897 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 23:04:05,899 - train - INFO - Initializing Trainer
+2026-03-28 23:04:05,960 - train - INFO - Optimizer and Loss Initialization
+2026-03-28 23:04:05,962 - train - INFO - Initializing Trainer
+2026-03-29 00:40:30,509 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-29 00:40:30,535 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-29 00:40:30,536 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-29 00:40:30,565 - train - INFO - Tokenizer and Dataset Initialization
+2026-03-29 00:40:30,953 - train - INFO - Initializing LabTOP Model
+2026-03-29 00:40:30,964 - train - INFO - Initializing LabTOP Model
+2026-03-29 00:40:30,977 - train - INFO - Initializing LabTOP Model
+2026-03-29 00:40:30,994 - train - INFO - Initializing LabTOP Model
+2026-03-29 00:40:32,450 - train - INFO - Optimizer and Loss Initialization
+2026-03-29 00:40:32,452 - train - INFO - Initializing Trainer
+2026-03-29 00:40:32,461 - train - INFO - Optimizer and Loss Initialization
+2026-03-29 00:40:32,463 - train - INFO - Initializing Trainer
+2026-03-29 00:40:32,547 - train - INFO - Optimizer and Loss Initialization
+2026-03-29 00:40:32,549 - train - INFO - Initializing Trainer
+2026-03-29 00:40:32,559 - train - INFO - Optimizer and Loss Initialization
+2026-03-29 00:40:32,560 - train - INFO - Initializing Trainer

@@ -11,7 +11,7 @@ seeds : [2025]
 seed : 42
 lr : 1e-4
 epochs : 15
-batch_size : 32
+batch_size : 16
 patience : 10
 compare : decrease
 update_target : scaled_mae

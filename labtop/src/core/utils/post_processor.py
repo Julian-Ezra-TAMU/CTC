@@ -115,18 +115,35 @@ class PostProcessor:
             for k, v in self.item_num_dict.items()
         }
 
-        model_dir = self.cfg.test.model_path.split("/")[-2]
+        # Base directory
+        base_dir = "/ssd-shared/julian_output/labtop/evaluation/inference_results"
+
+        # Robust model name
+        model_dir = Path(self.cfg.test.model_path).name
+
+        # Optional debug tag
         if self.cfg.mode.debugging_mode:
             model_dir += "_debug"
 
-        os.makedirs("src/inference/inference_results/pkl_files", exist_ok=True)
-        with open(f"src/inference/inference_results/pkl_files/{model_dir}.pkl", "wb") as f:
+        # Timestamp for uniqueness
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        # Final experiment directory
+        exp_dir = os.path.join(base_dir, f"{model_dir}_{timestamp}")
+        os.makedirs(exp_dir, exist_ok=True)
+
+        # File paths
+        pred_path = os.path.join(exp_dir, "pred.pkl")
+        raw_path = os.path.join(exp_dir, "raw.pkl")
+
+        # Save
+        with open(pred_path, "wb") as f:
             pickle.dump(pred_true_dict, f)
-        with open(f"src/inference/inference_results/pkl_files/{model_dir}_results.pkl", "wb") as f:
+
+        with open(raw_path, "wb") as f:
             pickle.dump(results, f)
 
-        print(f"✅ Results saved to: src/inference/inference_results/pkl_files/{model_dir}.pkl")
-        print(f"✅ Results saved to: src/inference/inference_results/pkl_files/{model_dir}_results.pkl")
-        
-        # return save_path
-        return f"src/inference/inference_results/pkl_files/{model_dir}.pkl"
+        print(f"✅ Pred saved to: {pred_path}")
+        print(f"✅ Raw results saved to: {raw_path}")
+
+        return pred_path

@@ -9,7 +9,7 @@ import logging
 import multiprocessing
 import numpy as np
 from copy import deepcopy
-from datetime import timedelta
+from datetime import timedelta, datetime
 from torch import nn
 from tqdm import tqdm
 import time
@@ -35,7 +35,7 @@ class Trainer:
             self.valid_dataset = Subset(valid_dataset, range(100))
         else:
             self.train_dataset = train_dataset
-            self.valid_dataset = Subset(valid_dataset, range(10000))
+            self.valid_dataset = Subset(valid_dataset, range(min(10000, len(valid_dataset))))
             
         self.optimizer, self.criterion = optimizer, criterion
 
@@ -91,18 +91,64 @@ class Trainer:
         #self.eval_value = EvalValue(self.cfg, self.accelerator, self.tokenizer, self.eos_token_ids, len(self.valid_prompt_dataset))
 
     def _prepare_dirs(self):
-        data_tag = '_'.join(self.cfg.data_path.split('/')[-2:]) if 'lab' not in self.cfg.data_path.split('/')[-1] else self.cfg.data_path.split('/')[-1]
+        # -------------------------------
+        # Build data tag (same as before)
+        # -------------------------------
+        data_tag = (
+            '_'.join(self.cfg.data_path.split('/')[-2:])
+            if 'lab' not in self.cfg.data_path.split('/')[-1]
+            else self.cfg.data_path.split('/')[-1]
+        )
+
         if self.cfg.train.train_only_value_valueuom:
             weekdays = ['[MON]', '[TUE]', '[WED]', '[THU]', '[FRI]', '[SAT]', '[SUN]'] if self.cfg.data.add_weekday else []
             self.week_time_tokens = weekdays + [f'[{h:02}h]' for h in range(24)] + [f'[{m:02}m]' for m in range(0, 60, 10)]
-            self.week_time_token_ids = torch.tensor([self.tokenizer.encode(t, add_special_tokens=False)[0] for t in self.week_time_tokens])
+            self.week_time_token_ids = torch.tensor([
+                self.tokenizer.encode(t, add_special_tokens=False)[0]
+                for t in self.week_time_tokens
+            ])
             data_tag += "_train_only_value"
-        if self.cfg.mode.debugging_mode: data_tag += "_debug"
+
+        if self.cfg.mode.debugging_mode:
+            data_tag += "_debug"
+
         data_tag += f"_{self.cfg.max_seq_len}_seed{self.cfg.train.seed}"
-        self.model_dir = f"./trained_models/{data_tag}_head{self.cfg.model.n_heads}_layer{self.cfg.model.n_layers}_dim{self.cfg.model.hidden_dim}"
-        if not self.cfg.train.model_path and os.path.exists(self.model_dir) and self.accelerator.is_main_process:
-            print("Remove existing model directory"); input()
-            os.system(f"rm -rf {self.model_dir}")
+
+        # -------------------------------
+        # Timestamp (NEW)
+        # -------------------------------
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        # -------------------------------
+        # Base directory logic (NEW)
+        # -------------------------------
+        base_root = "/ssd-shared/julian_output/labtop/trained_models"
+
+        if "mimic" in self.cfg.data_name.lower():
+            base_dir = os.path.join(base_root, "mimic")
+        elif "eicu" in self.cfg.data_name.lower():
+            base_dir = os.path.join(base_root, "eicu")
+        elif "hirid" in self.cfg.data_name.lower():  
+            base_dir = os.path.join(base_root, "hirid")
+        else:
+            base_dir = base_root
+
+        os.makedirs(base_dir, exist_ok=True)
+
+        # -------------------------------
+        # Final model directory (NEW)
+        # -------------------------------
+        self.model_dir = os.path.join(
+            base_dir,
+            f"{data_tag}_head{self.cfg.model.n_heads}_layer{self.cfg.model.n_layers}_dim{self.cfg.model.hidden_dim}_{timestamp}"
+        )
+
+        # -------------------------------
+        # Safety: no overwrite needed now
+        # -------------------------------
+        # (timestamp guarantees uniqueness)
+        if self.accelerator.is_main_process:
+            print(f"📁 Model will be saved to: {self.model_dir}")
 
     def _forward_pass(self, inputs):
         masks = (inputs != 0).float()
@@ -225,7 +271,13 @@ class Trainer:
             for step, (inputs, train_type, pos_enc) in enumerate(train_pbar):
                 inputs = inputs.to(self.accelerator.device)
                 self.train_type = train_type.to(self.accelerator.device)
-                
+                if epoch == 0 and self.accelerator.is_main_process:
+                    sample_tokens = inputs[0].detach().cpu().tolist()
+                    sample_types = train_type[0].detach().cpu().tolist()
+
+                    decoded = self.tokenizer.decode(sample_tokens, skip_special_tokens=False)
+
+                    
                 with self.accelerator.accumulate(self.model):
                     logits = self._forward_pass(inputs)
                     loss, acc = self._compute_loss_and_accuracy(logits, deepcopy(inputs))

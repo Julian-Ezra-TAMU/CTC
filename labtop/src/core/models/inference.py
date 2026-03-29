@@ -11,6 +11,33 @@ from core.utils.post_processor import PostProcessor
 from torch.utils.data import Subset
 from transformers import AutoModelForCausalLM, AutoTokenizer
 import torch.nn.functional as F
+from safetensors.torch import load_file
+
+def collate_fn(batch):
+    prompt_tokens, label_token, prev_token, mean_prev = zip(*batch)
+
+    # PAD everything that can be variable length
+    prompt_tokens = torch.nn.utils.rnn.pad_sequence(
+        prompt_tokens,
+        batch_first=True,
+        padding_value=0
+    )
+
+    prev_token = torch.nn.utils.rnn.pad_sequence(
+        prev_token,
+        batch_first=True,
+        padding_value=0
+    )
+
+    label_token = torch.nn.utils.rnn.pad_sequence(
+        label_token,
+        batch_first=True,
+        padding_value=0
+    )
+
+    mean_prev = torch.tensor(mean_prev)
+
+    return prompt_tokens, label_token, prev_token, mean_prev
 
 class Inference:
     def __init__(self, cfg):
@@ -20,40 +47,68 @@ class Inference:
         self.model = self._load_local_model()
         
     def _load_local_model(self):
-        """로컬 모델 로드"""
+        """Load local model (HF or custom Accelerate checkpoint)"""
         print(f"Loading model from {self.cfg.test.model_path}")
-        
+
+        # -----------------------------
+        # 1. Try HuggingFace (optional)
+        # -----------------------------
         try:
-            # Hugging Face 모델 로드
+            from transformers import AutoModelForCausalLM
+
             model = AutoModelForCausalLM.from_pretrained(
                 self.cfg.test.model_path,
                 torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
                 device_map="auto" if torch.cuda.device_count() > 1 else None,
                 trust_remote_code=True
             )
-            
+
             if torch.cuda.device_count() <= 1:
                 model = model.to(self.device)
-                
+
+            print("✅ Loaded HuggingFace model")
+            model.eval()
+            return model
+
         except Exception as e:
-            print(f"Failed to load with AutoModelForCausalLM: {e}")
-            # 커스텀 모델 로드 (LabTOPModel 등)
-            from core.models.model import LabTOPModel
-            model = LabTOPModel(self.cfg, self.tokenizer)
-            
-            # 체크포인트 로드
-            if os.path.exists(os.path.join(self.cfg.test.model_path, "pytorch_model.bin")):
-                state_dict = torch.load(
-                    os.path.join(self.cfg.test.model_path, "pytorch_model.bin"),
-                    map_location=self.device
-                )
-                model.load_state_dict(state_dict)
-            else:
-                print("Warning: No model weights found")
-                
+            print(f"⚠️ Failed HF load: {e}")
+
+        # -----------------------------
+        # 2. Load custom LabTOP model
+        # -----------------------------
+        print("🔄 Loading custom LabTOPModel...")
+
+        from core.models.model import LabTOPModel
+        from accelerate import Accelerator
+
+        # IMPORTANT: must match training setup
+        accelerator = Accelerator()
+
+        model = LabTOPModel(self.cfg, self.tokenizer)
+
+        # Wrap model (VERY IMPORTANT for accelerate checkpoints)
+        model = accelerator.prepare(model)
+
+        # -----------------------------
+        # 3. Load checkpoint (CORRECT WAY)
+        # -----------------------------
+        ckpt_path = self.cfg.test.model_path
+
+        if os.path.exists(ckpt_path):
+            print(f"📦 Loading Accelerate checkpoint from: {ckpt_path}")
+            accelerator.load_state(ckpt_path)
+        else:
+            raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
+
+        # -----------------------------
+        # 4. Move to device if needed
+        # -----------------------------
+        if torch.cuda.device_count() <= 1:
             model = model.to(self.device)
-            
+
         model.eval()
+        print("✅ Model loaded successfully")
+
         return model
 
     def _get_stop_token_ids(self):
@@ -70,6 +125,41 @@ class Inference:
                 stop_token_ids.append(token_ids[0])
         return stop_token_ids
 
+    @torch.no_grad()
+    def generate_batch(self, input_ids, max_new_tokens=50, temperature=0.0):
+        """Batched greedy decoding for custom model"""
+
+        input_ids = input_ids.to(self.device)
+        stop_token_ids = self._get_stop_token_ids()
+
+        batch_size = input_ids.size(0)
+        generated = input_ids.clone()
+
+        for _ in range(max_new_tokens):
+            outputs = self.model(generated)
+            logits = outputs.logits if hasattr(outputs, 'logits') else outputs
+
+            next_token_logits = logits[:, -1, :]
+
+            if temperature == 0.0:
+                next_tokens = torch.argmax(next_token_logits, dim=-1)
+            else:
+                probs = F.softmax(next_token_logits / temperature, dim=-1)
+                next_tokens = torch.multinomial(probs, num_samples=1).squeeze(-1)
+
+            next_tokens = next_tokens.unsqueeze(-1)
+
+            generated = torch.cat([generated, next_tokens], dim=1)
+
+            # Stop if ALL sequences hit stop token
+            if all(token.item() in stop_token_ids for token in next_tokens):
+                break
+
+            # truncate for memory
+            if generated.size(1) > self.cfg.get('max_sequence_length', 2048):
+                generated = generated[:, -self.cfg.get('max_sequence_length', 2048):]
+
+        return generated
     @torch.no_grad()
     def generate_text(self, prompt_tokens, max_new_tokens=50, temperature=0.0):
         """로컬 텍스트 생성"""
@@ -136,73 +226,105 @@ class Inference:
         return prob_dict
 
     def run_inference(self, dataset):
-        """일반 추론 실행"""
+        """FAST batched inference"""
+
+        from torch.utils.data import DataLoader
+
         results = []
-        
-        for prompt_token, label_token, prev_token, mean_prev in tqdm(dataset, desc="Running inference"):
-            # 텍스트 생성
-            generated_tokens = self.generate_text(
-                prompt_token.tolist(), 
+
+        loader = DataLoader(
+            dataset,
+            batch_size=self.cfg.test.batch_size,
+            shuffle=False,
+            num_workers=4,
+            pin_memory=True,
+            collate_fn=collate_fn   # 🔥 THIS FIXES IT
+        )
+
+        for batch in tqdm(loader, desc="Running batched inference"):
+            prompt_tokens, label_token, prev_token, mean_prev = batch
+
+            prompt_tokens = prompt_tokens.to(self.device)
+
+            outputs = self.generate_batch(
+                prompt_tokens,
                 max_new_tokens=self.cfg.test.get('max_new_tokens', 50),
                 temperature=self.cfg.test.get('temperature', 0.0)
             )
-            
-            generated_text = self.tokenizer.decode(generated_tokens, skip_special_tokens=False)
-            
-            result = {
-                "prompt": self.tokenizer.decode(prompt_token, add_special_tokens=False),
-                "generated_text": generated_text,
-                "label_text": (
-                    label_token.item()
-                    if self.cfg.data.num_bucket else 
-                    self.tokenizer.decode(label_token, add_special_tokens=False)
-                ),
-                "previous_text": self.tokenizer.decode(prev_token, add_special_tokens=False),
-                "mean_previous_value": mean_prev
-            }
-            
-            results.append(result)
-            
-            # 메모리 정리
-            if len(results) % 100 == 0:
-                torch.cuda.empty_cache()
-                
+
+            input_len = prompt_tokens.size(1)
+            batch_size = outputs.size(0)
+
+            for i in range(batch_size):
+                generated_tokens = outputs[i][input_len:]
+
+                generated_text = self.tokenizer.decode(
+                    generated_tokens,
+                    skip_special_tokens=False
+                )
+
+                result = {
+                    "prompt": self.tokenizer.decode(prompt_tokens[i], add_special_tokens=False),
+                    "generated_text": generated_text,
+                    "label_text": (
+                        label_token[i].item()
+                        if self.cfg.data.num_bucket else 
+                        self.tokenizer.decode(label_token[i], add_special_tokens=False)
+                    ),
+                    "previous_text": self.tokenizer.decode(prev_token[i], add_special_tokens=False),
+                    "mean_previous_value": mean_prev[i]
+                }
+
+                results.append(result)
+
         return results
 
     def run_inference_num_bucket(self, dataset):
-        """수치 버킷 추론 실행"""
-        # 수치 토큰 ID들 가져오기
+        from torch.utils.data import DataLoader
+
         num_tokens = self.tokenizer.encode(
             " ".join([f"[NUM_{i}]" for i in range(1, self.cfg.data.num_bucket_num + 1)]),
             add_special_tokens=False
         )
-        
+
         results = []
-        
-        for prompt_token, label_token, prev_token, _ in tqdm(dataset, desc="Running num bucket inference"):
-            # 확률 계산
-            prob_dict = self.get_token_probabilities(prompt_token.tolist(), num_tokens)
-            
-            # 최고 확률 토큰으로 생성
-            best_token_id = max(num_tokens, key=lambda x: prob_dict.get(
-                self.tokenizer.decode([x], skip_special_tokens=False), 0
-            ))
-            generated_text = self.tokenizer.decode([best_token_id], skip_special_tokens=False)
-            
-            result = {
-                "prompt": self.tokenizer.decode(prompt_token, add_special_tokens=False),
-                "generated_text": generated_text,
-                "label_text": label_token.item(),
-                "previous_text": self.tokenizer.decode(prev_token, add_special_tokens=False),
-                "prob_dict": prob_dict,
-            }
-            
-            results.append(result)
-            
-            # 메모리 정리
-            if len(results) % 100 == 0:
-                torch.cuda.empty_cache()
-                
+
+        loader = DataLoader(
+            dataset,
+            batch_size=self.cfg.test.batch_size,
+            shuffle=False,
+            num_workers=4,
+            pin_memory=True
+        )
+
+        for batch in tqdm(loader, desc="Running num bucket inference"):
+            prompt_tokens, label_token, prev_token, _ = batch
+            prompt_tokens = prompt_tokens.to(self.device)
+
+            outputs = self.model(prompt_tokens)
+            logits = outputs.logits if hasattr(outputs, 'logits') else outputs
+
+            next_token_logits = logits[:, -1, :]
+            probs = F.softmax(next_token_logits, dim=-1)
+
+            for i in range(prompt_tokens.size(0)):
+                prob_dict = {
+                    self.tokenizer.decode([tid], skip_special_tokens=False): probs[i, tid].item()
+                    for tid in num_tokens
+                }
+
+                best_token_id = max(num_tokens, key=lambda x: probs[i, x].item())
+
+                result = {
+                    "prompt": self.tokenizer.decode(prompt_tokens[i], add_special_tokens=False),
+                    "generated_text": self.tokenizer.decode([best_token_id], skip_special_tokens=False),
+                    "label_text": label_token[i].item(),
+                    "previous_text": self.tokenizer.decode(prev_token[i], add_special_tokens=False),
+                    "prob_dict": prob_dict,
+                }
+
+                results.append(result)
+
         return results
 
     def save_results(self, results, save_path):

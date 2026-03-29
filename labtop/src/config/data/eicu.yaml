@@ -38,7 +38,7 @@ set_num_bucket : false
 time_gap : text # text, token
 no_time : false
 timeoffset : datetime # gap, datetime
-add_weekday : false
+add_weekday : true
 max_day_len : 507
 
 # base info
@@ -55,4 +55,4 @@ sampling: false
 sampling_ratio: 0.1
 
 # debugging mode
-debug_table_sample_ratio: 0.1
+debug_table_sample_ratio: 0.01
