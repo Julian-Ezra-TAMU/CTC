@@ -8,7 +8,7 @@ event_type : labevents #choices=["labevents", "chartevents", "emars", "inputeven
 verbose : false # whether to print logits 
 
 group_list : "[1, 5, 10, 15, 20, 30, 40, 60, 61, 120]" # "[1, 720]" # 
-eval_method : buckets # choices=['5_buckets', 'normal_abnormal']
+eval_method : mae # choices=['5_buckets', 'normal_abnormal']
 group_by : "btw_events" # ["btw_events", "btw_levels"]
 seperate_items : false
 metric : "mae" # recall, precision
@@ -25,7 +25,7 @@ use_wandb: true
 n_jobs : 4
 
 vllm : false
-batch_size: 16 # batch inference
+batch_size: 4 # batch inference
 first_event_in : icu # sample, icu
 exclude_first_event : false
 only_first_event : false
@@ -42,4 +42,9 @@ sampled : false
 logprobs : false
 
 # debug
-sample_size : 10000
+sample_size : 20
+
+# sharding for parallel multi-GPU inference
+# set num_shards to total number of jobs upfront, then run one job per shard_idx
+shard_idx  : 0   # which shard this job handles (0-based)
+num_shards : 1   # total number of jobs (1 = no sharding, runs full dataset)

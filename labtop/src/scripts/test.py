@@ -100,10 +100,10 @@ from core.utils.helpers import get_tokenizer
 #     from omegaconf import OmegaConf
 #     from transformers import AutoTokenizer
 
-#     tokenizer = AutoTokenizer.from_pretrained(
-#         "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/tokenizer"
-#     )
-
+#     # tokenizer = AutoTokenizer.from_pretrained(
+#     #     "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/tokenizer"
+#     # )
+#     tokenizer = get_tokenizer(cfg)
 #     print("\n===== FULL CONFIG =====")
 #     print(OmegaConf.to_yaml(cfg))
 
@@ -127,7 +127,8 @@ from core.utils.helpers import get_tokenizer
 #     # -------------------------------
 #     # LOAD DATASET
 #     # -------------------------------
-#     path = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/valid_prompt_dataset_4096"
+#     #path = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/test_prompt_dataset_4096"
+#     path ="/ssd-shared/julian_data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime/test_prompt_dataset_4096"
 #     dataset = load_from_disk(path)
 
 #     print(f"\nDataset size: {len(dataset)}")
@@ -313,8 +314,8 @@ from core.utils.helpers import get_tokenizer
 # import json
 # import math
 # import re
+# from collections import defaultdict
 # from pathlib import Path
-# from typing import List, Dict, Any, Optional, Tuple
 
 # from datasets import load_from_disk
 # from transformers import AutoTokenizer
@@ -323,46 +324,101 @@ from core.utils.helpers import get_tokenizer
 # TRAIN_DATASET_DIR = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/train_dataset_4096"
 # VAL_DATASET_DIR   = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/valid_dataset_4096"
 
-# TOKENIZER_PATH    = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/tokenizer"
-# AGE_STATS_PATH    = "/ssd-shared/julian_data/eicu/age_stats.json"
-# CODE_STATS_PATH   = "/ssd-shared/julian_data/eicu/event_code_stats.json"
+# TOKENIZER_PATH = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/tokenizer"
 
-# OUTPUT_TRAIN_JSON = "/ssd-shared/julian_data/eicu/train_triplet_timeseries_prev.json"
-# OUTPUT_VAL_JSON   = "/ssd-shared/julian_data/eicu/val_triplet_timeseries_prev.json"
+# OUTPUT_STATS_PATH = "/ssd-shared/julian_data/eicu/event_code_stats_zscore.json"
+# OUTPUT_TRAIN_JSON = "/ssd-shared/julian_data/eicu/train_supervised.json"
+# OUTPUT_VAL_JSON   = "/ssd-shared/julian_data/eicu/val_supervised.json"
 
-# MAX_ROWS_TRAIN = None  # set small for debugging; None for full
-# MAX_ROWS_VAL   = None
+# MAX_ROWS = 10   # 🔥 set None for full run
 # EPS = 1e-6
-
-# # TIME_MODE:
-# #   "first" -> log minutes since first event
-# #   "prev"  -> log minutes since previous event
 # TIME_MODE = "prev"
 # # ----------------------------------------
 
-
-# # ---------- Static header parsing ----------
-
+# # ---------- Static mappings ----------
 # GENDER_MAP = {"male": 0, "female": 1}
-# RACE_MAP = {
-#     "white": 0,
-#     "black": 1,
-#     "asian": 2,
-#     "hispanic": 3,
-#     "other": 4,
-# }
+# RACE_LIST = ["white", "black", "asian", "hispanic", "other"]
+
+# digit_or_dot = re.compile(r"^[\d\.\-]+$")
 
 
-# def extract_header_and_body(text: str) -> tuple[str, str]:
+# # =========================================================
+# # 🧩 BASIC PARSING
+# # =========================================================
+
+# def extract_header_and_body(text):
 #     idx = text.find("[DAY_")
 #     if idx == -1:
-#         return text.strip(), ""
-#     return text[:idx].strip(), text[idx:].strip()
+#         return text, ""
+#     return text[:idx], text[idx:]
 
 
-# def parse_static_header(header: str, age_min: float, age_max: float) -> Dict[str, Any]:
-#     header_lower = header.lower()
-#     parts = [p.strip() for p in header_lower.split("|")]
+# def decode_body_to_events(body_text):
+#     return [e.strip() for e in body_text.split("|endofevent|") if e.strip()]
+
+
+# def parse_event_text(event_text):
+#     parts = event_text.split()
+#     time_tokens, rest = [], []
+#     for p in parts:
+#         if p.startswith("[") and p.endswith("]"):
+#             time_tokens.append(p[1:-1])
+#         else:
+#             rest.append(p)
+#     return {"time_tokens": time_tokens, "rest_tokens": rest}
+
+
+# def time_tokens_to_minutes(tokens):
+#     day, hour, minute = 1, 0, 0
+#     for t in tokens:
+#         if t.startswith("DAY_"):
+#             try:
+#                 day = int(t.split("_")[1])
+#             except:
+#                 pass
+#         elif t.endswith("h"):
+#             try:
+#                 hour = int(t[:-1])
+#             except:
+#                 pass
+#         elif t.endswith("m"):
+#             try:
+#                 minute = int(t[:-1])
+#             except:
+#                 pass
+#     return (day - 1) * 1440 + hour * 60 + minute
+
+
+# def parse_lab_event(rest_tokens):
+#     if len(rest_tokens) < 2:
+#         return "", None
+
+#     tail = rest_tokens[1:]
+#     for i, tok in enumerate(tail):
+#         if digit_or_dot.match(tok):
+#             name = " ".join(tail[:i])
+#             try:
+#                 val = float(tok)
+#             except:
+#                 val = None
+#             return name.lower().strip(), val
+
+#     return " ".join(tail).lower().strip(), None
+
+
+# def parse_other(rest_tokens):
+#     return " ".join(rest_tokens[1:]).lower().strip()
+
+
+# def normalize_z(value, mean, std):
+#     if std is None or std <= 0:
+#         return 0.0
+#     return (value - mean) / (std + EPS)
+
+
+# def parse_static_header(header):
+#     header = header.lower()
+#     parts = [p.strip() for p in header.split("|")]
 
 #     age_raw = None
 #     gender = None
@@ -374,8 +430,8 @@ from core.utils.helpers import get_tokenizer
 #             if len(toks) >= 2:
 #                 try:
 #                     age_raw = float(toks[1])
-#                 except ValueError:
-#                     age_raw = None
+#                 except:
+#                     pass
 #         elif p.startswith("gender"):
 #             toks = p.split()
 #             if len(toks) >= 2:
@@ -385,328 +441,2654 @@ from core.utils.helpers import get_tokenizer
 #             if len(toks) >= 2:
 #                 race = toks[1]
 
-#     age_norm = None
-#     if age_raw is not None:
-#         denom = (age_max - age_min + 1e-8)
-#         age_norm = (age_raw - age_min) / denom
-
-#     gender_id = GENDER_MAP.get(gender, -1) if gender is not None else -1
-#     race_id = RACE_MAP.get(race, RACE_MAP["other"]) if race is not None else -1
+#     age_norm = age_raw / 100.0 if age_raw is not None else None
+#     gender_id = GENDER_MAP.get(gender, -1)
+#     race_id = RACE_LIST.index(race) if race in RACE_LIST else len(RACE_LIST) - 1
 
 #     return {
 #         "age_raw": age_raw,
 #         "age_norm": age_norm,
-#         "gender": gender,
 #         "gender_id": gender_id,
-#         "race": race,
 #         "race_id": race_id,
 #     }
 
 
-# # ---------- Event and time parsing ----------
+# # =========================================================
+# # 🟦 PASS 1: COMPUTE STATS
+# # =========================================================
 
-# def decode_body_to_events(body_text: str) -> List[str]:
-#     raw_events = body_text.split("|endofevent|")
-#     return [e.strip() for e in raw_events if e.strip()]
+# def pass1_compute_stats(ds, tokenizer):
+#     stats = defaultdict(list)
 
+#     n = len(ds) if MAX_ROWS is None else min(len(ds), MAX_ROWS)
+#     print(f"PASS1: {n} rows")
 
-# def parse_event_text(event_text: str) -> Dict[str, Any]:
-#     parts = event_text.split()
-#     time_tokens = []
-#     rest_tokens = []
-#     for p in parts:
-#         if p.startswith("[") and p.endswith("]"):
-#             time_tokens.append(p[1:-1])  # strip brackets
-#         else:
-#             rest_tokens.append(p)
-#     return {"time_tokens": time_tokens, "rest_tokens": rest_tokens}
+#     for i in range(n):
+#         tokens = ds[i]["tokens"]
+#         if hasattr(tokens, "tolist"):
+#             tokens = tokens.tolist()
 
+#         text = tokenizer.decode(tokens)
+#         _, body = extract_header_and_body(text)
 
-# def time_tokens_to_minutes(time_tokens: List[str]) -> float:
-#     day = 1
-#     hour = 0
-#     minute = 0
-#     for tok in time_tokens:
-#         if tok.startswith("DAY_"):
-#             try:
-#                 day = int(tok.split("_")[1])
-#             except Exception:
-#                 pass
-#         elif tok.endswith("h"):
-#             try:
-#                 hour = int(tok[:-1])
-#             except Exception:
-#                 pass
-#         elif tok.endswith("m"):
-#             try:
-#                 minute = int(tok[:-1])
-#             except Exception:
-#                 pass
-#     return (day - 1) * 24 * 60 + hour * 60 + minute
+#         for ev in decode_body_to_events(body):
+#             parsed = parse_event_text(ev)
+#             rest = parsed["rest_tokens"]
 
-
-# # ---------- Lab parsing (as in Pass 1) ----------
-
-# digit_or_dot = re.compile(r"^[\d\.\-]+$")
-
-
-# def normalize_unit_text(unit_tokens: List[str]) -> Optional[str]:
-#     if not unit_tokens:
-#         return None
-#     raw = " ".join(unit_tokens).strip()
-#     if not raw:
-#         return None
-#     raw = re.sub(r"\s*/\s*", "/", raw)
-#     raw = re.sub(r"\s+", " ", raw)
-#     return raw
-
-
-# def parse_lab_event(rest_tokens: List[str]) -> Tuple[str, Optional[float], Optional[str]]:
-#     if not rest_tokens:
-#         return "", None, None
-
-#     event_type = rest_tokens[0].lower()
-#     if event_type != "lab":
-#         lab_name = " ".join(rest_tokens[1:]).strip()
-#         return lab_name, None, None
-
-#     tail = rest_tokens[1:]
-
-#     # 1) numeric case
-#     first_num_idx: Optional[int] = None
-#     for idx, tok in enumerate(tail):
-#         if digit_or_dot.match(tok):
-#             first_num_idx = idx
-#             break
-
-#     if first_num_idx is not None:
-#         name_tokens = tail[:first_num_idx]
-#         lab_name = " ".join(name_tokens).strip()
-
-#         numeric_pieces = []
-#         j = first_num_idx
-#         while j < len(tail) and digit_or_dot.match(tail[j]):
-#             numeric_pieces.append(tail[j])
-#             j += 1
-
-#         joined = "".join(numeric_pieces)
-#         try:
-#             value_raw = float(joined)
-#         except ValueError:
-#             cleaned = re.sub(r"[^\d\.\-]", "", joined)
-#             try:
-#                 value_raw = float(cleaned)
-#             except ValueError:
-#                 value_raw = None
-
-#         unit_tokens = tail[j:]
-#         unit = normalize_unit_text(unit_tokens)
-#         return lab_name, value_raw, unit
-
-#     # 2) no numeric: fallback name+unit
-#     if not tail:
-#         return "", None, None
-
-#     for split_back in range(min(3, len(tail)), 0, -1):
-#         name_tokens = tail[:-split_back]
-#         unit_tokens = tail[-split_back:]
-#         if name_tokens:
-#             lab_name = " ".join(name_tokens).strip()
-#             unit = normalize_unit_text(unit_tokens)
-#             if lab_name and unit:
-#                 return lab_name, None, unit
-
-#     lab_name = " ".join(tail).strip()
-#     return lab_name, None, None
-
-
-# def parse_med_or_io_event(rest_tokens: List[str]) -> str:
-#     if len(rest_tokens) <= 1:
-#         return ""
-#     return " ".join(rest_tokens[1:]).strip()
-
-
-# # ---------- Code stats & normalization ----------
-
-# def load_age_stats(path: str) -> tuple[float, float]:
-#     with open(path) as f:
-#         stats = json.load(f)
-#     return stats["age_min"], stats["age_max"]
-
-
-# def load_code_stats(path: str) -> Dict[str, Dict[str, Any]]:
-#     with open(path) as f:
-#         entries = json.load(f)
-#     return {e["code_name"]: e for e in entries}
-
-
-# def normalize_value_minmax(value: float, vmin: float, vmax: float) -> float:
-#     if vmin is None or vmax is None or vmax <= vmin:
-#         return 0.0
-#     return (value - vmin) / (vmax - vmin + EPS)
-
-
-# # ---------- Main per-dataset processing ----------
-
-# def process_dataset(
-#     ds,
-#     tokenizer,
-#     age_min: float,
-#     age_max: float,
-#     code_map: Dict[str, Dict[str, Any]],
-#     max_rows: Optional[int] = None,
-#     label: str = "",
-# ) -> List[Dict[str, Any]]:
-#     n_rows = len(ds)
-#     if max_rows is not None:
-#         n_rows = min(n_rows, max_rows)
-#         ds = ds.select(range(n_rows))
-
-#     print(f"Processing {label}: {n_rows} rows")
-#     all_samples = []
-
-#     for i in range(n_rows):
-#         row = ds[i]
-#         icu_id = row.get("icu_id", f"{label}_row_{i}")
-#         token_ids = row["tokens"]
-#         if hasattr(token_ids, "tolist"):
-#             token_ids = token_ids.tolist()
-
-#         full_text = tokenizer.decode(token_ids, skip_special_tokens=False)
-#         header, body_text = extract_header_and_body(full_text)
-#         static_feats = parse_static_header(header, age_min, age_max)
-
-#         events_text = decode_body_to_events(body_text)
-#         parsed_events = [parse_event_text(ev) for ev in events_text]
-
-#         t_abs = [time_tokens_to_minutes(ev["time_tokens"]) for ev in parsed_events]
-#         if not t_abs:
-#             all_samples.append({
-#                 "icu_id": icu_id,
-#                 "static": static_feats,
-#                 "events": {"codes": [], "values": [], "times": []},
-#             })
-#             continue
-
-#         # time deltas depending on TIME_MODE
-#         if TIME_MODE == "first":
-#             t0 = t_abs[0]
-#             t_delta = [t - t0 for t in t_abs]  # relative to first
-#         elif TIME_MODE == "prev":
-#             t_delta = [0] + [t_abs[i] - t_abs[i - 1] for i in range(1, len(t_abs))]
-#         else:
-#             raise ValueError(f"Unknown TIME_MODE: {TIME_MODE}")
-
-#         t_log = [math.log(dt + EPS) for dt in t_delta]
-
-#         codes_arr: List[int] = []
-#         values_arr: List[float] = []
-#         times_arr: List[float] = []
-
-#         for ev, t_log_i in zip(parsed_events, t_log):
-#             rest_tokens = ev["rest_tokens"]
-#             if not rest_tokens:
+#             if not rest or rest[0].lower() != "lab":
 #                 continue
 
-#             event_type = rest_tokens[0].lower()
-#             code_name = ""
-#             raw_numeric = None
+#             code, val = parse_lab_event(rest)
+#             if val is not None:
+#                 stats[code].append(val)
 
-#             if event_type == "lab":
-#                 lab_name, numeric_value, _unit = parse_lab_event(rest_tokens)
-#                 code_name = lab_name
-#                 raw_numeric = numeric_value
-#             elif event_type in ("medication", "intakeoutput"):
-#                 code_name = parse_med_or_io_event(rest_tokens)
+#     code_map = {}
+#     for code, values in stats.items():
+#         if len(values) < 5:
+#             continue
+
+#         mean = sum(values) / len(values)
+#         var = sum((v - mean) ** 2 for v in values) / len(values)
+#         std = math.sqrt(var)
+
+#         code_map[code] = {
+#             "code_id": len(code_map),
+#             "mean": mean,
+#             "std": std,
+#         }
+
+#     print(f"PASS1 DONE: {len(code_map)} codes")
+#     return code_map
+
+
+# # =========================================================
+# # ➕ ADD STATIC CODES
+# # =========================================================
+
+# def add_static_codes(code_map):
+#     next_id = len(code_map)
+
+#     code_map["__age__"] = {"code_id": next_id}; next_id += 1
+#     code_map["__gender_male__"] = {"code_id": next_id}; next_id += 1
+#     code_map["__gender_female__"] = {"code_id": next_id}; next_id += 1
+
+#     for r in RACE_LIST:
+#         code_map[f"__race_{r}__"] = {"code_id": next_id}
+#         next_id += 1
+
+#     return code_map
+
+
+# # =========================================================
+# # 🟩 PASS 2: BUILD DATASET
+# # =========================================================
+
+# def process_dataset(ds, tokenizer, code_map, label=""):
+#     all_samples = []
+
+#     n = len(ds) if MAX_ROWS is None else min(len(ds), MAX_ROWS)
+#     print(f"PASS2 {label}: {n} rows")
+
+#     for i in range(n):
+#         row = ds[i]
+#         icu_id = row.get("icu_id", f"{label}_{i}")
+
+#         tokens = row["tokens"]
+#         if hasattr(tokens, "tolist"):
+#             tokens = tokens.tolist()
+
+#         text = tokenizer.decode(tokens)
+
+#         header, body = extract_header_and_body(text)
+#         static_feats = parse_static_header(header)
+
+#         events = decode_body_to_events(body)
+#         parsed_events = [parse_event_text(e) for e in events]
+
+#         if not parsed_events:
+#             continue
+
+#         t_abs = [time_tokens_to_minutes(ev["time_tokens"]) for ev in parsed_events]
+
+#         if TIME_MODE == "prev":
+#             t_delta = [0] + [t_abs[j] - t_abs[j-1] for j in range(1, len(t_abs))]
+#         else:
+#             t0 = t_abs[0]
+#             t_delta = [t - t0 for t in t_abs]
+
+#         t_log = [math.log(x + EPS) for x in t_delta]
+
+#         # ---------- INIT HISTORY WITH STATIC ----------
+#         codes_hist, values_hist, times_hist = [], [], []
+
+#         # Age
+#         if static_feats["age_norm"] is not None:
+#             codes_hist.append(code_map["__age__"]["code_id"])
+#             values_hist.append(static_feats["age_norm"])
+#             times_hist.append(0.0)
+
+#         # Gender
+#         if static_feats["gender_id"] == 0:
+#             codes_hist.append(code_map["__gender_male__"]["code_id"])
+#             values_hist.append(0.0)
+#             times_hist.append(0.0)
+#         elif static_feats["gender_id"] == 1:
+#             codes_hist.append(code_map["__gender_female__"]["code_id"])
+#             values_hist.append(0.0)
+#             times_hist.append(0.0)
+
+#         # Race
+#         race_name = RACE_LIST[static_feats["race_id"]]
+#         race_key = f"__race_{race_name}__"
+#         if race_key in code_map:
+#             codes_hist.append(code_map[race_key]["code_id"])
+#             values_hist.append(0.0)
+#             times_hist.append(0.0)
+
+#         # ---------- MAIN LOOP ----------
+#         for ev, t in zip(parsed_events, t_log):
+#             rest = ev["rest_tokens"]
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype == "lab":
+#                 code_name, raw_val = parse_lab_event(rest)
 #             else:
-#                 event_type = "unknown"
-#                 code_name = " ".join(rest_tokens[1:]).strip()
+#                 code_name = parse_other(rest)
+#                 raw_val = None
 
-#             code_name = code_name.lower().strip()
+#             if code_name not in code_map:
+#                 continue
 
-#             code_id = -1
+#             entry = code_map[code_name]
+#             code_id = entry["code_id"]
+
 #             value_norm = 0.0
+#             if raw_val is not None and "mean" in entry:
+#                 value_norm = normalize_z(raw_val, entry["mean"], entry["std"])
 
-#             if code_name in code_map:
-#                 entry = code_map[code_name]
-#                 code_id = entry["code_id"]
-#                 stats = entry.get("numeric_stats")
-#                 if raw_numeric is not None and stats is not None:
-#                     vmin = stats.get("min")
-#                     vmax = stats.get("max")
-#                     if vmin is not None and vmax is not None:
-#                         value_norm = normalize_value_minmax(raw_numeric, vmin, vmax)
+#             # CREATE SAMPLE
+#             if etype == "lab" and raw_val is not None and len(codes_hist) > 0:
+#                 sample = {
+#                     "icu_id": icu_id,
+#                     "events": {
+#                         "codes": codes_hist.copy(),
+#                         "values": values_hist.copy(),
+#                         "times": times_hist.copy(),
+#                     },
+#                     "target": {
+#                         "code": code_id,
+#                         "value": value_norm,
+#                         "time": t,
+#                     },
+#                 }
+#                 all_samples.append(sample)
 
-#             codes_arr.append(int(code_id))
-#             values_arr.append(float(value_norm))
-#             times_arr.append(float(t_log_i))
+#                 if MAX_ROWS is not None and len(all_samples) == 1:
+#                     print("\n🔍 SAMPLE:")
+#                     print(json.dumps(sample, indent=2))
 
-#         all_samples.append({
-#             "icu_id": icu_id,
-#             "static": static_feats,
-#             "events": {
-#                 "codes": codes_arr,
-#                 "values": values_arr,
-#                 "times": times_arr,
-#             },
-#         })
+#             # append AFTER
+#             codes_hist.append(code_id)
+#             values_hist.append(value_norm)
+#             times_hist.append(t)
 
-#         if (i + 1) % 1000 == 0:
-#             print(f"  {label}: processed {i+1}/{n_rows} rows")
-
+#     print(f"PASS2 {label} DONE: {len(all_samples)} samples")
 #     return all_samples
 
 
+# # =========================================================
+# # 🚀 MAIN
+# # =========================================================
+
 # def main():
-#     print(f"Loading tokenizer from {TOKENIZER_PATH} ...")
 #     tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_PATH)
 
-#     print("Loading datasets ...")
 #     train_ds = load_from_disk(TRAIN_DATASET_DIR)
 #     val_ds   = load_from_disk(VAL_DATASET_DIR)
 
-#     print(f"Loading age stats from {AGE_STATS_PATH} ...")
-#     age_min, age_max = load_age_stats(AGE_STATS_PATH)
-#     print(f"  age_min={age_min}, age_max={age_max}")
+#     # PASS 1
+#     code_map = pass1_compute_stats(train_ds, tokenizer)
+#     code_map = add_static_codes(code_map)
 
-#     print(f"Loading code stats from {CODE_STATS_PATH} ...")
-#     code_map = load_code_stats(CODE_STATS_PATH)
-#     print(f"  loaded {len(code_map)} codes")
+#     Path(OUTPUT_STATS_PATH).parent.mkdir(parents=True, exist_ok=True)
+#     with open(OUTPUT_STATS_PATH, "w") as f:
+#         json.dump(code_map, f, indent=2)
 
-#     print(f"TIME_MODE = {TIME_MODE}")
-#     train_samples = process_dataset(
-#         train_ds, tokenizer, age_min, age_max, code_map,
-#         max_rows=MAX_ROWS_TRAIN, label="train",
-#     )
-#     val_samples = process_dataset(
-#         val_ds, tokenizer, age_min, age_max, code_map,
-#         max_rows=MAX_ROWS_VAL, label="val",
-#     )
+#     # PASS 2
+#     train_samples = process_dataset(train_ds, tokenizer, code_map, "train")
+#     val_samples   = process_dataset(val_ds, tokenizer, code_map, "val")
 
-#     Path(OUTPUT_TRAIN_JSON).parent.mkdir(parents=True, exist_ok=True)
 #     with open(OUTPUT_TRAIN_JSON, "w") as f:
-#         json.dump(train_samples, f, indent=2)
-#     print(f"Saved train triplet dataset to {OUTPUT_TRAIN_JSON}")
+#         json.dump(train_samples, f)
 
 #     with open(OUTPUT_VAL_JSON, "w") as f:
-#         json.dump(val_samples, f, indent=2)
-#     print(f"Saved val triplet dataset to {OUTPUT_VAL_JSON}")
+#         json.dump(val_samples, f)
+
+#     print("\n✅ DONE")
 
 
 # if __name__ == "__main__":
 #     main()
 
-import pandas as pd
+# import pandas as pd
 
-df = pd.read_csv("/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/eicu_cohort.csv")
+# df = pd.read_csv("/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/eicu_cohort.csv")
 
-print(df.columns)
+# print(df.columns)
 
-print("\n--- Split counts (stays) ---")
-print(df['split_42'].value_counts())
+# print("\n--- Split counts (stays) ---")
+# print(df['split_42'].value_counts())
 
-print("\n--- Percentages ---")
-print((df['split_42'].value_counts(normalize=True) * 100).round(2))
+# print("\n--- Percentages ---")
+# print((df['split_42'].value_counts(normalize=True) * 100).round(2))
 
-print("\n--- Unique patients per split ---")
-print(df.groupby('split_42')['uniquepid'].nunique())
+# print("\n--- Unique patients per split ---")
+# print(df.groupby('split_42')['uniquepid'].nunique())
+
+# import json
+# import math
+# import re
+# from collections import defaultdict
+# from pathlib import Path
+
+# from datasets import load_from_disk
+# from transformers import AutoTokenizer
+
+# # ---------------- CONFIG ----------------
+# TRAIN_DATASET_DIR = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/train_dataset_4096"
+# VAL_DATASET_DIR   = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/valid_dataset_4096"
+
+# TOKENIZER_PATH = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/tokenizer"
+
+# OUTPUT_STATS_PATH = "/ssd-shared/julian_data/eicu/event_code_stats.json"
+# OUTPUT_TRAIN_JSON = "/ssd-shared/julian_data/eicu/train_supervised.json"
+# OUTPUT_VAL_JSON   = "/ssd-shared/julian_data/eicu/val_supervised.json"
+
+# MAX_ROWS = None   # set None for full run
+# EPS = 1e-6
+# TIME_MODE = "prev"
+
+# GENDER_MAP = {"male": 0, "female": 1}
+# RACE_LIST = ["white", "black", "asian", "hispanic", "other"]
+
+# digit_or_dot = re.compile(r"^[\d\.\-]+$")
+
+
+# # =========================================================
+# # PARSING
+# # =========================================================
+
+# def extract_header_and_body(text):
+#     idx = text.find("[DAY_")
+#     if idx == -1:
+#         return text, ""
+#     return text[:idx], text[idx:]
+
+
+# def decode_body_to_events(body):
+#     return [e.strip() for e in body.split("|endofevent|") if e.strip()]
+
+
+# def parse_event_text(event_text):
+#     parts = event_text.split()
+#     time_tokens, rest = [], []
+#     for p in parts:
+#         if p.startswith("[") and p.endswith("]"):
+#             time_tokens.append(p[1:-1])
+#         else:
+#             rest.append(p)
+#     return {"time_tokens": time_tokens, "rest_tokens": rest}
+
+
+# def time_tokens_to_minutes(tokens):
+#     day, hour, minute = 1, 0, 0
+#     for t in tokens:
+#         if t.startswith("DAY_"):
+#             try:
+#                 day = int(t.split("_")[1])
+#             except:
+#                 pass
+#         elif t.endswith("h"):
+#             try:
+#                 hour = int(t[:-1])
+#             except:
+#                 pass
+#         elif t.endswith("m"):
+#             try:
+#                 minute = int(t[:-1])
+#             except:
+#                 pass
+#     return (day - 1) * 1440 + hour * 60 + minute
+
+
+# def parse_lab_event(rest):
+#     tail = rest[1:]
+#     for i, tok in enumerate(tail):
+#         if digit_or_dot.match(tok):
+#             name = " ".join(tail[:i])
+#             try:
+#                 val = float(tok)
+#             except:
+#                 val = None
+#             return name.lower().strip(), val
+#     return " ".join(tail).lower().strip(), None
+
+
+# def parse_other(rest):
+#     return " ".join(rest[1:]).lower().strip()
+
+
+# def normalize_z(v, mean, std):
+#     if std is None or std <= 0:
+#         return 0.0
+#     return (v - mean) / (std + EPS)
+
+
+# def parse_static_header(header):
+#     parts = [p.strip() for p in header.lower().split("|")]
+
+#     age_raw, gender, race = None, None, None
+
+#     for p in parts:
+#         if p.startswith("age"):
+#             try:
+#                 age_raw = float(p.split()[1])
+#             except:
+#                 pass
+#         elif p.startswith("gender"):
+#             gender = p.split()[1]
+#         elif p.startswith("race"):
+#             race = p.split()[1]
+
+#     age_norm = age_raw / 100.0 if age_raw is not None else None
+#     gender_id = GENDER_MAP.get(gender, -1)
+#     race_id = RACE_LIST.index(race) if race in RACE_LIST else 4
+
+#     return {
+#         "age_norm": age_norm,
+#         "gender_id": gender_id,
+#         "race_id": race_id,
+#     }
+
+
+# # =========================================================
+# # PASS 1
+# # =========================================================
+
+# def pass1_compute_stats(ds, tokenizer):
+#     value_stats = defaultdict(list)
+#     counts = defaultdict(int)
+
+#     n = len(ds) if MAX_ROWS is None else min(len(ds), MAX_ROWS)
+
+#     for i in range(n):
+#         tokens = ds[i]["tokens"]
+#         tokens = tokens.tolist() if hasattr(tokens, "tolist") else tokens
+#         text = tokenizer.decode(tokens)
+
+#         _, body = extract_header_and_body(text)
+
+#         for ev in decode_body_to_events(body):
+#             parsed = parse_event_text(ev)
+#             rest = parsed["rest_tokens"]
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype == "lab":
+#                 name, val = parse_lab_event(rest)
+#             else:
+#                 name = parse_other(rest)
+#                 val = None
+
+#             if not name:
+#                 continue
+
+#             key = (etype, name)
+#             counts[key] += 1
+
+#             if val is not None:
+#                 value_stats[key].append(val)
+
+#     entries = []
+
+#     for (etype, name), count in counts.items():
+#         values = value_stats.get((etype, name), [])
+
+#         if len(values) >= 5:
+#             mean = sum(values) / len(values)
+#             std = math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))
+#         else:
+#             mean, std = None, None
+
+#         entries.append({
+#             "event_type": etype,
+#             "code_name": name,
+#             "count": count,
+#             "mean": mean,
+#             "std": std,
+#         })
+
+#     # sort by event_type
+#     entries.sort(key=lambda x: x["event_type"])
+
+#     code_map = {}
+#     for i, e in enumerate(entries):
+#         e["code_id"] = i
+#         code_map[(e["event_type"], e["code_name"])] = e
+
+#     print(f"PASS1 DONE: {len(code_map)} codes")
+#     return code_map
+
+
+# # =========================================================
+# # STATIC CODES
+# # =========================================================
+
+# def add_static_codes(code_map):
+#     next_id = len(code_map)
+
+#     code_map[("static", "age")] = {"code_id": next_id}; next_id += 1
+#     code_map[("static", "gender_MALE")] = {"code_id": next_id}; next_id += 1
+#     code_map[("static", "gender_FEMALE")] = {"code_id": next_id}; next_id += 1
+
+#     for r in RACE_LIST:
+#         code_map[("static", f"race_{r}")] = {"code_id": next_id}
+#         next_id += 1
+
+#     return code_map
+
+
+# # =========================================================
+# # PASS 2
+# # =========================================================
+
+# def process_dataset(ds, tokenizer, code_map, label=""):
+#     all_samples = []
+
+#     n = len(ds) if MAX_ROWS is None else min(len(ds), MAX_ROWS)
+
+#     for i in range(n):
+#         row = ds[i]
+#         tokens = row["tokens"]
+#         tokens = tokens.tolist() if hasattr(tokens, "tolist") else tokens
+
+#         text = tokenizer.decode(tokens)
+
+#         header, body = extract_header_and_body(text)
+#         static = parse_static_header(header)
+
+#         events = decode_body_to_events(body)
+#         parsed = [parse_event_text(e) for e in events]
+
+#         if not parsed:
+#             continue
+
+#         t_abs = [time_tokens_to_minutes(e["time_tokens"]) for e in parsed]
+#         t_delta = [0] + [t_abs[j]-t_abs[j-1] for j in range(1,len(t_abs))]
+#         t_log = [math.log(x+EPS) for x in t_delta]
+
+#         codes, values, times = [], [], []
+
+#         # ---------- STATIC ----------
+#         if static["age_norm"] is not None:
+#             codes.append(code_map[("static","age")]["code_id"])
+#             values.append(static["age_norm"])
+#             times.append(0.0)
+
+#         if static["gender_id"] == 0:
+#             codes.append(code_map[("static","gender_MALE")]["code_id"])
+#         elif static["gender_id"] == 1:
+#             codes.append(code_map[("static","gender_FEMALE")]["code_id"])
+#         values.append(0.0); times.append(0.0)
+
+#         race = RACE_LIST[static["race_id"]]
+#         codes.append(code_map[("static",f"race_{race}")]["code_id"])
+#         values.append(0.0); times.append(0.0)
+
+#         # ---------- EVENTS ----------
+#         for ev, t in zip(parsed, t_log):
+#             rest = ev["rest_tokens"]
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype == "lab":
+#                 name, raw = parse_lab_event(rest)
+#             else:
+#                 name = parse_other(rest)
+#                 raw = None
+
+#             key = (etype, name)
+#             if key not in code_map:
+#                 continue
+
+#             entry = code_map[key]
+#             cid = entry["code_id"]
+
+#             val = 0.0
+#             if raw is not None and entry["mean"] is not None:
+#                 val = normalize_z(raw, entry["mean"], entry["std"])
+
+#             # create sample
+#             if etype == "lab" and raw is not None and len(codes) > 0:
+#                 all_samples.append({
+#                     "events": {
+#                         "codes": codes.copy(),
+#                         "values": values.copy(),
+#                         "times": times.copy()
+#                     },
+#                     "target": {
+#                         "code": cid,
+#                         "value": val,
+#                         "time": t
+#                     }
+#                 })
+
+#             codes.append(cid)
+#             values.append(val)
+#             times.append(t)
+
+#     print(f"{label}: {len(all_samples)} samples")
+#     return all_samples
+
+
+# # =========================================================
+# # MAIN
+# # =========================================================
+
+# def main():
+#     tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_PATH)
+
+#     train_ds = load_from_disk(TRAIN_DATASET_DIR)
+#     val_ds   = load_from_disk(VAL_DATASET_DIR)
+
+#     code_map = pass1_compute_stats(train_ds, tokenizer)
+#     code_map = add_static_codes(code_map)
+
+#     with open(OUTPUT_STATS_PATH, "w") as f:
+#         stats_list = []
+
+#         for (etype, name), entry in code_map.items():
+#             stats_list.append({
+#                 "event_type": etype,
+#                 "code_name": name,
+#                 "code_id": entry["code_id"],
+#                 "mean": entry.get("mean"),
+#                 "std": entry.get("std"),
+#                 "count": entry.get("count"),
+#             })
+
+#         # optional: sort nicely
+#         stats_list.sort(key=lambda x: (x["event_type"], x["code_id"]))
+
+#         with open(OUTPUT_STATS_PATH, "w") as f:
+#             json.dump(stats_list, f, indent=2)
+
+#     train = process_dataset(train_ds, tokenizer, code_map, "train")
+#     val   = process_dataset(val_ds, tokenizer, code_map, "val")
+
+#     with open(OUTPUT_TRAIN_JSON, "w") as f:
+#         json.dump(train, f)
+
+#     with open(OUTPUT_VAL_JSON, "w") as f:
+#         json.dump(val, f)
+
+#     print("DONE")
+
+
+# if __name__ == "__main__":
+#     main()
+
+
+# import json
+# import math
+# import re
+# from collections import defaultdict
+# from pathlib import Path
+
+# from datasets import load_from_disk
+# from transformers import AutoTokenizer
+
+# # # =========================================================
+# # # 🔧 CONFIG
+# # # =========================================================
+
+# DATASET_NAME = "eicu"   # 🔥 "eicu" or "mimic"
+
+# BASE_PATH = "/ssd-shared/julian_data"
+
+# TRAIN_DATASET_DIR = f"/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/train_dataset_4096"
+# VAL_DATASET_DIR   = f"/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/valid_dataset_4096"
+# TOKENIZER_PATH = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/tokenizer"
+
+# OUTPUT_STATS_PATH = f"{BASE_PATH}/{DATASET_NAME}/event_code_stats_debug.json"
+# OUTPUT_TRAIN_JSON = f"{BASE_PATH}/{DATASET_NAME}/train_supervised_debug.json"
+# OUTPUT_VAL_JSON   = f"{BASE_PATH}/{DATASET_NAME}/val_supervised_debug.json"
+
+# MAX_ROWS = 10
+# EPS = 1e-6
+# TIME_MODE = "prev"
+
+# GENDER_MAP = {
+#     "male": 0,
+#     "m": 0,
+#     "female": 1,
+#     "f": 1
+# }
+# RACE_LIST = ["white", "black", "asian", "hispanic", "other"]
+
+# digit_or_dot = re.compile(r"^[\d\.\-]+$")
+
+# # =========================================================
+# # 🔥 DATASET-SPECIFIC CONFIG
+# # =========================================================
+
+# if DATASET_NAME == "mimic":
+#     LAB_EVENT_TYPES = {
+#         "labevents",
+#         "microbiologyevents"
+#     }
+# elif DATASET_NAME == "eicu":
+#     LAB_EVENT_TYPES = {
+#         "lab",
+#         "microlab"
+#     }
+# else:
+#     raise ValueError(f"Unknown DATASET_NAME: {DATASET_NAME}")
+
+
+# # =========================================================
+# # PARSING
+# # =========================================================
+
+# def extract_header_and_body(text):
+#     idx = text.find("[DAY_")
+#     if idx == -1:
+#         return text, ""
+#     return text[:idx], text[idx:]
+
+
+# def decode_body_to_events(body):
+#     return [e.strip() for e in body.split("|endofevent|") if e.strip()]
+
+
+# def parse_event_text(event_text):
+#     parts = event_text.split()
+#     time_tokens, rest = [], []
+#     for p in parts:
+#         if p.startswith("[") and p.endswith("]"):
+#             time_tokens.append(p[1:-1])
+#         else:
+#             rest.append(p)
+#     return {"time_tokens": time_tokens, "rest_tokens": rest}
+
+
+# def time_tokens_to_minutes(tokens):
+#     day, hour, minute = 1, 0, 0
+#     for t in tokens:
+#         if t.startswith("DAY_"):
+#             try:
+#                 day = int(t.split("_")[1])
+#             except:
+#                 pass
+#         elif t.endswith("h"):
+#             try:
+#                 hour = int(t[:-1])
+#             except:
+#                 pass
+#         elif t.endswith("m"):
+#             try:
+#                 minute = int(t[:-1])
+#             except:
+#                 pass
+#     return (day - 1) * 1440 + hour * 60 + minute
+
+
+# def clean_name(name):
+#     name = name.lower().strip()
+#     name = re.sub(r"\s+", " ", name)
+#     return name
+
+
+# def parse_lab_event(rest):
+#     tail = rest[1:]
+#     for i, tok in enumerate(tail):
+#         if digit_or_dot.match(tok):
+#             name = " ".join(tail[:i])
+#             try:
+#                 val = float(tok)
+#             except:
+#                 val = None
+#             return clean_name(name), val
+#     return clean_name(" ".join(tail)), None
+
+
+# def parse_other(rest):
+#     return clean_name(" ".join(rest[1:]))
+
+
+# def normalize_z(v, mean, std):
+#     if std is None or std <= 0:
+#         return 0.0
+#     return (v - mean) / (std + EPS)
+
+
+# def parse_static_header(header):
+#     parts = [p.strip() for p in header.lower().split("|")]
+#     age_raw, gender, race = None, None, None
+
+#     for p in parts:
+#         if p.startswith("age"):
+#             try:
+#                 age_raw = float(p.split()[1])
+#             except:
+#                 pass
+#         elif p.startswith("gender"):
+#             gender = p.split()[1]
+#         elif p.startswith("race"):
+#             race = p.split()[1]
+
+#     age_norm = age_raw / 100.0 if age_raw is not None else None
+#     gender_id = GENDER_MAP.get(gender, -1)
+#     race_id = RACE_LIST.index(race) if race in RACE_LIST else 4
+
+#     return {
+#         "age_norm": age_norm,
+#         "gender_id": gender_id,
+#         "race_id": race_id,
+#     }
+
+
+# # =========================================================
+# # PASS 1
+# # =========================================================
+
+# def pass1_compute_stats(ds, tokenizer):
+#     value_stats = defaultdict(list)
+#     counts = defaultdict(int)
+#     age_values = []
+#     n = len(ds) if MAX_ROWS is None else min(len(ds), MAX_ROWS)
+
+#     for i in range(n):
+#         tokens = ds[i]["tokens"]
+#         tokens = tokens.tolist() if hasattr(tokens, "tolist") else tokens
+#         text = tokenizer.decode(tokens)
+
+#         header, body = extract_header_and_body(text)
+#         static = parse_static_header(header)
+
+#         # collect raw age
+#         if static["age_norm"] is not None:
+#             age_values.append(static["age_norm"] * 100.0)
+
+#         for ev in decode_body_to_events(body):
+#             parsed = parse_event_text(ev)
+#             rest = parsed["rest_tokens"]
+
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype in LAB_EVENT_TYPES:
+#                 name, val = parse_lab_event(rest)
+#             else:
+#                 name = parse_other(rest)
+#                 val = None
+
+#             if not name:
+#                 continue
+
+#             key = (etype, name)
+#             counts[key] += 1
+
+#             if val is not None:
+#                 value_stats[key].append(val)
+
+#     entries = []
+
+#     for (etype, name), count in counts.items():
+#         values = value_stats.get((etype, name), [])
+
+#         if etype in LAB_EVENT_TYPES:
+#             if len(values) < 5:
+#                 continue   # ❌ discard bad lab completely
+
+#             mean = sum(values) / len(values)
+#             std = math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))
+
+#         else:
+#             mean, std = None, None
+
+#         entries.append({
+#             "event_type": etype,
+#             "code_name": name,
+#             "count": count,
+#             "mean": mean,
+#             "std": std,
+#         })
+
+#     entries.sort(key=lambda x: x["event_type"])
+
+#     code_map = {}
+#     for i, e in enumerate(entries):
+#         e["code_id"] = i
+#         code_map[(e["event_type"], e["code_name"])] = e
+#     if len(age_values) > 0:
+#         age_mean = sum(age_values) / len(age_values)
+#         age_std = math.sqrt(sum((v - age_mean) ** 2 for v in age_values) / len(age_values))
+#     else:
+#         age_mean, age_std = None, None
+
+#     # store temporarily inside code_map (will be used later)
+    
+#     return code_map, age_mean, age_std, len(age_values)
+
+
+# # =========================================================
+# # STATIC CODES
+# # =========================================================
+
+# def add_static_codes(code_map, age_mean, age_std, age_count):
+#     next_id = len(code_map)
+
+#     code_map[("static", "age")] = {
+#         "code_id": next_id,
+#         "mean": age_mean,
+#         "std": age_std,
+#         "count": age_count
+#     }
+#     next_id += 1
+
+#     code_map[("static", "gender_MALE")] = {"code_id": next_id}
+#     next_id += 1
+
+#     code_map[("static", "gender_FEMALE")] = {"code_id": next_id}
+#     next_id += 1
+
+#     for r in RACE_LIST:
+#         code_map[("static", f"race_{r}")] = {"code_id": next_id}
+#         next_id += 1
+
+#     return code_map
+
+
+# # =========================================================
+# # PASS 2
+# # =========================================================
+
+# def process_dataset(ds, tokenizer, code_map, label=""):
+#     all_samples = []
+
+#     n = len(ds) if MAX_ROWS is None else min(len(ds), MAX_ROWS)
+
+#     for i in range(n):
+#         row = ds[i]
+#         tokens = row["tokens"]
+#         tokens = tokens.tolist() if hasattr(tokens, "tolist") else tokens
+
+#         text = tokenizer.decode(tokens)
+
+#         header, body = extract_header_and_body(text)
+#         static = parse_static_header(header)
+
+#         events = decode_body_to_events(body)
+#         parsed = [parse_event_text(e) for e in events]
+
+#         if not parsed:
+#             continue
+
+#         t_abs = [time_tokens_to_minutes(e["time_tokens"]) for e in parsed]
+#         t_delta = [0] + [t_abs[j]-t_abs[j-1] for j in range(1,len(t_abs))]
+#         t_log = [math.log(x+EPS) for x in t_delta]
+
+#         codes, values, times = [], [], []
+
+#         # STATIC
+#         if static["age_norm"] is not None:
+#             codes.append(code_map[("static","age")]["code_id"])
+
+#             age_raw = static["age_norm"] * 100.0
+#             entry = code_map[("static","age")]
+
+#             age_val = normalize_z(age_raw, entry["mean"], entry["std"]) if entry["mean"] else 0.0
+
+#             values.append(age_val)
+#             times.append(0.0)
+
+#         if static["gender_id"] == 0:
+#             codes.append(code_map[("static","gender_MALE")]["code_id"])
+#             values.append(0.0); times.append(0.0)
+#         elif static["gender_id"] == 1:
+#             codes.append(code_map[("static","gender_FEMALE")]["code_id"])
+#             values.append(0.0); times.append(0.0)
+
+#         race = RACE_LIST[static["race_id"]]
+#         codes.append(code_map[("static",f"race_{race}")]["code_id"])
+#         values.append(0.0); times.append(0.0)
+
+#         for ev, t in zip(parsed, t_log):
+#             rest = ev["rest_tokens"]
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype in LAB_EVENT_TYPES:
+#                 name, raw = parse_lab_event(rest)
+#             else:
+#                 name = parse_other(rest)
+#                 raw = None
+
+#             key = (etype, name)
+#             if key not in code_map:
+#                 continue
+
+#             entry = code_map[key]
+#             cid = entry["code_id"]
+
+#             val = 0.0
+#             if raw is not None and entry["mean"] is not None:
+#                 val = normalize_z(raw, entry["mean"], entry["std"])
+
+#             if etype in LAB_EVENT_TYPES and raw is not None and len(codes) > 0:
+#                 all_samples.append({
+#                     "events": {
+#                         "codes": codes.copy(),
+#                         "values": values.copy(),
+#                         "times": times.copy()
+#                     },
+#                     "target": {
+#                         "code": cid,
+#                         "value": val,
+#                         "time": t
+#                     }
+#                 })
+
+#             codes.append(cid)
+#             values.append(val)
+#             times.append(t)
+
+#     print(f"{label}: {len(all_samples)} samples")
+#     return all_samples
+
+
+# # =========================================================
+# # MAIN
+# # =========================================================
+# @hydra.main(config_path="../config", config_name="config", version_base="1.3")
+# def main(cfg):
+#     tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_PATH)
+#     #tokenizer = get_tokenizer(cfg)
+#     train_ds = load_from_disk(TRAIN_DATASET_DIR)
+#     val_ds   = load_from_disk(VAL_DATASET_DIR)
+
+#     code_map, age_mean, age_std, age_count = pass1_compute_stats(train_ds, tokenizer)
+
+#     code_map = add_static_codes(code_map, age_mean, age_std, age_count)
+
+#     stats_list = []
+#     for (etype, name), entry in code_map.items():
+#         if "code_id" not in entry:
+#             continue
+#         stats_list.append({
+#             "event_type": etype,
+#             "code_name": name,
+#             "code_id": entry["code_id"],
+#             "mean": entry.get("mean"),
+#             "std": entry.get("std"),
+#             "count": entry.get("count"),
+#         })
+
+#     stats_list.sort(key=lambda x: (x["event_type"], x["code_id"]))
+
+#     with open(OUTPUT_STATS_PATH, "w") as f:
+#         json.dump(stats_list, f, indent=2)
+
+#     train = process_dataset(train_ds, tokenizer, code_map, "train")
+#     val   = process_dataset(val_ds, tokenizer, code_map, "val")
+
+#     with open(OUTPUT_TRAIN_JSON, "w") as f:
+#         json.dump(train, f)
+
+#     with open(OUTPUT_VAL_JSON, "w") as f:
+#         json.dump(val, f)
+
+#     print("DONE")
+
+
+# if __name__ == "__main__":
+#     main()
+
+# =========================================================
+# STRICT LAB MAP (eICU)
+# =========================================================
+
+LAB_MAP = {
+    "bedside glucose": ("bedside glucose", "mg/dL"),
+    "potassium": ("potassium", "mmol/L"),
+    "sodium": ("sodium", "mmol/L"),
+    "glucose": ("glucose", "mg/dL"),
+    "hgb": ("hgb", "g/dL"),
+    "chloride": ("chloride", "mmol/L"),
+    "creatinine": ("creatinine", "mg/dL"),
+    "hct": ("hct", "%"),
+    "bun": ("bun", "mg/dL"),
+    "calcium": ("calcium", "mg/dL"),
+    "bicarbonate": ("bicarbonate", "mmol/L"),
+    "platelets x 1000": ("platelets x 1000", "K/mcL"),
+    "wbc x 1000": ("wbc x 1000", "K/mcL"),
+    "rbc": ("rbc", "M/mcL"),
+    "mcv": ("mcv", "fL"),
+    "mchc": ("mchc", "g/dL"),
+    "mch": ("mch", "pg"),
+    "rdw": ("rdw", "%"),
+    "anion gap": ("anion gap", ""),
+    "magnesium": ("magnesium", "mg/dL"),
+    "mpv": ("mpv", "fL"),
+    "pao2": ("pao2", "mm Hg"),
+    "paco2": ("paco2", "mm Hg"),
+    "ph": ("ph", ""),
+    "monos": ("monos", "%"),
+    "lymphs": ("lymphs", "%"),
+    "hco3": ("hco3", "mmol/L"),
+    "phosphate": ("phosphate", "mg/dL"),
+    "polys": ("polys", "%"),
+    "fio2": ("fio2", "%"),
+    "albumin": ("albumin", "g/dL"),
+    "base excess": ("base excess", "mEq/L"),
+    "o2 sat": ("o2 sat", "%"),
+    "ast": ("ast", "Units/L"),
+    "total protein": ("total protein", "g/dL"),
+    "alt": ("alt", "Units/L"),
+    "alkaline phos": ("alkaline phos", "Units/L"),
+    "total bilirubin": ("total bilirubin", "mg/dL"),
+    "pt - inr": ("pt - inr", "ratio"),
+    "eos": ("eos", "%"),
+    "basos": ("basos", "%"),
+}
+# import json
+# import math
+# import re
+# from collections import defaultdict
+# from pathlib import Path
+
+# from datasets import load_from_disk
+# from transformers import AutoTokenizer
+
+# # =========================================================
+# # CONFIG
+# # =========================================================
+
+# DATASET_NAME = "mimic"   # 🔥 "eicu" or "mimic"
+
+# BASE_PATH = "/ssd-shared/julian_data"
+
+# TRAIN_DATASET_DIR = f"/ssd-shared/julian_data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime/train_dataset_4096"
+# VAL_DATASET_DIR   = f"/ssd-shared/julian_data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime/valid_dataset_4096"
+
+
+# OUTPUT_STATS_PATH = f"{BASE_PATH}/{DATASET_NAME}/event_code_stats.json"
+# OUTPUT_TRAIN_JSON = f"{BASE_PATH}/{DATASET_NAME}/train_supervised.json"
+# OUTPUT_VAL_JSON   = f"{BASE_PATH}/{DATASET_NAME}/val_supervised.json"
+
+# MAX_ROWS = None
+# EPS = 1e-6
+
+# GENDER_MAP = {"male": 0, "female": 1}
+# RACE_LIST = ["white", "black", "asian", "hispanic", "other"]
+
+# digit_or_dot = re.compile(r"^[\d\.\-]+$")
+
+# # dataset-specific lab types
+# if DATASET_NAME == "mimic":
+#     LAB_EVENT_TYPES = {"labevents", "microbiologyevents"}
+# elif DATASET_NAME == "eicu":
+#     LAB_EVENT_TYPES = {"lab", "microlab"}
+# else:
+#     raise ValueError
+
+
+# # =========================================================
+# # PARSING
+# # =========================================================
+
+# def extract_header_and_body(text):
+#     idx = text.find("[DAY_")
+#     return (text[:idx], text[idx:]) if idx != -1 else (text, "")
+
+
+# def decode_body_to_events(body):
+#     return [e.strip() for e in body.split("|endofevent|") if e.strip()]
+
+
+# def parse_event_text(event_text):
+#     parts = event_text.split()
+#     time_tokens, rest = [], []
+#     for p in parts:
+#         if p.startswith("[") and p.endswith("]"):
+#             time_tokens.append(p[1:-1])
+#         else:
+#             rest.append(p)
+#     return {"time_tokens": time_tokens, "rest_tokens": rest}
+
+
+# def time_tokens_to_minutes(tokens):
+#     d, h, m = 1, 0, 0
+#     for t in tokens:
+#         if t.startswith("DAY_"):
+#             d = int(t.split("_")[1])
+#         elif t.endswith("h"):
+#             h = int(t[:-1])
+#         elif t.endswith("m"):
+#             m = int(t[:-1])
+#     return (d - 1) * 1440 + h * 60 + m
+
+
+# def clean_name(x):
+#     return re.sub(r"\s+", " ", x.lower().strip())
+
+
+# def parse_lab_event(rest):
+#     tail = rest[1:]
+#     for i, tok in enumerate(tail):
+#         if digit_or_dot.match(tok):
+#             return clean_name(" ".join(tail[:i])), float(tok)
+#     return clean_name(" ".join(tail)), None
+
+
+# def parse_other(rest):
+#     return clean_name(" ".join(rest[1:]))
+
+
+# def normalize_z(v, mean, std):
+#     return (v - mean) / (std + EPS) if std else 0.0
+
+
+# def parse_static_header(header):
+#     parts = [p.strip() for p in header.lower().split("|")]
+#     age, gender, race = None, None, None
+
+#     for p in parts:
+#         if p.startswith("age"):
+#             try: age = float(p.split()[1])
+#             except: pass
+#         elif p.startswith("gender"):
+#             gender = p.split()[1]
+#         elif p.startswith("race"):
+#             race = p.split()[1]
+
+#     return {
+#         "age_raw": age,
+#         "gender_id": GENDER_MAP.get(gender, -1),
+#         "race_id": RACE_LIST.index(race) if race in RACE_LIST else 4
+#     }
+
+
+# # =========================================================
+# # PASS 1
+# # =========================================================
+
+# def pass1_compute_stats(ds, tokenizer):
+#     value_stats = defaultdict(list)
+#     counts = defaultdict(int)
+#     age_values = []
+
+#     n = len(ds) if MAX_ROWS is None else min(len(ds), MAX_ROWS)
+
+#     for i in range(n):
+#         tokens = ds[i]["tokens"]
+#         tokens = tokens.tolist() if hasattr(tokens, "tolist") else tokens
+#         text = tokenizer.decode(tokens)
+
+#         header, body = extract_header_and_body(text)
+#         static = parse_static_header(header)
+
+#         if static["age_raw"] is not None:
+#             age_values.append(static["age_raw"])
+
+#         for ev in decode_body_to_events(body):
+#             parsed = parse_event_text(ev)
+#             rest = parsed["rest_tokens"]
+#             if not rest: continue
+
+#             etype = rest[0].lower()
+
+#             if etype in LAB_EVENT_TYPES:
+#                 name, val = parse_lab_event(rest)
+#             else:
+#                 name, val = parse_other(rest), None
+
+#             if not name: continue
+
+#             key = (etype, name)
+#             counts[key] += 1
+
+#             if val is not None:
+#                 value_stats[key].append(val)
+
+#     # age stats
+#     age_mean = sum(age_values)/len(age_values)
+#     age_std = math.sqrt(sum((v-age_mean)**2 for v in age_values)/len(age_values))
+
+#     entries = []
+
+#     for (etype, name), count in counts.items():
+#         vals = value_stats.get((etype, name), [])
+
+#         # 🔥 DROP bad lab events
+#         if etype in LAB_EVENT_TYPES and len(vals) < 5:
+#             continue
+
+#         if len(vals) >= 5:
+#             mean = sum(vals)/len(vals)
+#             std = math.sqrt(sum((v-mean)**2 for v in vals)/len(vals))
+#         else:
+#             mean, std = None, None
+
+#         entries.append({
+#             "event_type": etype,
+#             "code_name": name,
+#             "count": count,
+#             "mean": mean,
+#             "std": std
+#         })
+
+#     entries.sort(key=lambda x: x["event_type"])
+
+#     code_map = {}
+#     for i, e in enumerate(entries):
+#         e["code_id"] = i
+#         code_map[(e["event_type"], e["code_name"])] = e
+
+#     return code_map, age_mean, age_std, len(age_values)
+
+
+# # =========================================================
+# # STATIC CODES
+# # =========================================================
+
+# def add_static_codes(code_map, age_mean, age_std, age_count):
+#     nid = len(code_map)
+
+#     code_map[("static","age")] = {
+#         "code_id": nid, "mean": age_mean, "std": age_std, "count": age_count
+#     }; nid+=1
+
+#     code_map[("static","gender_MALE")] = {"code_id": nid}; nid+=1
+#     code_map[("static","gender_FEMALE")] = {"code_id": nid}; nid+=1
+
+#     for r in RACE_LIST:
+#         code_map[("static",f"race_{r}")] = {"code_id": nid}; nid+=1
+
+#     return code_map
+
+
+# # =========================================================
+# # PASS 2
+# # =========================================================
+
+# def process_dataset(ds, tokenizer, code_map, label=""):
+#     out = []
+
+#     n = len(ds) if MAX_ROWS is None else min(len(ds), MAX_ROWS)
+
+#     for i in range(n):
+#         tokens = ds[i]["tokens"]
+#         tokens = tokens.tolist() if hasattr(tokens, "tolist") else tokens
+
+#         text = tokenizer.decode(tokens)
+
+#         header, body = extract_header_and_body(text)
+#         static = parse_static_header(header)
+
+#         parsed = [parse_event_text(e) for e in decode_body_to_events(body)]
+#         if not parsed: continue
+
+#         t_abs = [time_tokens_to_minutes(e["time_tokens"]) for e in parsed]
+#         t_delta = [0]+[t_abs[i]-t_abs[i-1] for i in range(1,len(t_abs))]
+#         t_log = [math.log(x+EPS) for x in t_delta]
+
+#         codes, vals, times = [], [], []
+
+#         # -------- AGE (z-score)
+#         if static["age_raw"] is not None:
+#             entry = code_map[("static","age")]
+#             codes.append(entry["code_id"])
+#             vals.append(normalize_z(static["age_raw"], entry["mean"], entry["std"]))
+#             times.append(0.0)
+
+#         # -------- GENDER
+#         if static["gender_id"] == 0:
+#             codes.append(code_map[("static","gender_MALE")]["code_id"])
+#             vals.append(0.0); times.append(0.0)
+#         elif static["gender_id"] == 1:
+#             codes.append(code_map[("static","gender_FEMALE")]["code_id"])
+#             vals.append(0.0); times.append(0.0)
+
+#         # -------- RACE
+#         race = RACE_LIST[static["race_id"]]
+#         codes.append(code_map[("static",f"race_{race}")]["code_id"])
+#         vals.append(0.0); times.append(0.0)
+
+#         # -------- EVENTS
+#         for ev, t in zip(parsed, t_log):
+#             rest = ev["rest_tokens"]
+#             if not rest: continue
+
+#             etype = rest[0].lower()
+
+#             if etype in LAB_EVENT_TYPES:
+#                 name, raw = parse_lab_event(rest)
+#             else:
+#                 name, raw = parse_other(rest), None
+
+#             key = (etype, name)
+#             if key not in code_map: continue
+
+#             entry = code_map[key]
+#             cid = entry["code_id"]
+
+#             val = normalize_z(raw, entry["mean"], entry["std"]) if raw and entry["mean"] else 0.0
+
+#             if etype in LAB_EVENT_TYPES and raw is not None and len(codes)>0:
+#                 out.append({
+#                     "events": {"codes": codes.copy(), "values": vals.copy(), "times": times.copy()},
+#                     "target": {"code": cid, "value": val, "time": t}
+#                 })
+
+#             codes.append(cid); vals.append(val); times.append(t)
+
+#     print(f"{label}: {len(out)} samples")
+#     return out
+
+
+# # =========================================================
+# # MAIN
+# # =========================================================
+# @hydra.main(config_path="../config", config_name="config", version_base="1.3")
+# def main(cfg):
+#     #tok = AutoTokenizer.from_pretrained(TOKENIZER_PATH)
+#     tok = get_tokenizer(cfg)
+#     train_ds = load_from_disk(TRAIN_DATASET_DIR)
+#     val_ds   = load_from_disk(VAL_DATASET_DIR)
+
+#     code_map, age_mean, age_std, age_count = pass1_compute_stats(train_ds, tok)
+#     code_map = add_static_codes(code_map, age_mean, age_std, age_count)
+
+#     stats = [
+#         {
+#             "event_type": et,
+#             "code_name": nm,
+#             "code_id": e["code_id"],
+#             "mean": e.get("mean"),
+#             "std": e.get("std"),
+#             "count": e.get("count"),
+#         }
+#         for (et,nm), e in code_map.items()
+#     ]
+
+#     stats.sort(key=lambda x:(x["event_type"],x["code_id"]))
+
+#     with open(OUTPUT_STATS_PATH,"w") as f:
+#         json.dump(stats,f,indent=2)
+
+#     train = process_dataset(train_ds, tok, code_map, "train")
+#     val   = process_dataset(val_ds, tok, code_map, "val")
+
+#     with open(OUTPUT_TRAIN_JSON,"w") as f:
+#         json.dump(train,f)
+
+#     with open(OUTPUT_VAL_JSON,"w") as f:
+#         json.dump(val,f)
+
+#     print("DONE")
+
+
+# if __name__=="__main__":
+#     main()
+
+# import json
+# import re
+# import argparse
+
+
+# def parse_code_name(code_name):
+#     unit_match = re.search(r"\((.*?)\)", code_name)
+#     unit = unit_match.group(1).strip() if unit_match else ""
+
+#     name = re.sub(r"\(.*?\)", "", code_name).strip()
+#     name = re.sub(r"\s+", " ", name)
+
+#     return name, unit
+
+
+# def main(args):
+#     with open(args.stats_path, "r") as f:
+#         stats = json.load(f)
+
+#     print("\n========== LAB EVENTS ONLY ==========\n")
+
+#     lab_stats = [e for e in stats if e.get("event_type") == "lab"]
+
+#     for entry in lab_stats:
+#         code_id = entry["code_id"]
+#         code_name = entry["code_name"]
+
+#         name, unit = parse_code_name(code_name)
+
+#         mean = entry["mean"]
+#         std = entry["std"]
+#         count = entry.get("count", 0)
+
+#         print(f"ID: {code_id}")
+#         print(f"Name: {name}")
+#         print(f"Unit: {unit if unit else 'MISSING'}")
+#         print(f"Mean: {mean if mean is not None else 'MISSING'}")
+#         print(f"Std: {std if std is not None else 'MISSING'}")
+#         print(f"Count: {count}")
+#         print("-" * 40)
+
+#     # ======================================
+#     # SUMMARY
+#     # ======================================
+
+#     print("\n========== LAB SUMMARY ==========\n")
+
+#     total = len(lab_stats)
+#     missing_units = sum(1 for e in lab_stats if "(" not in e["code_name"])
+#     missing_mean = sum(1 for e in lab_stats if e["mean"] is None)
+#     missing_std = sum(1 for e in lab_stats if e["std"] is None)
+
+#     print(f"Total lab codes: {total}")
+#     print(f"Missing units: {missing_units}")
+#     print(f"Missing mean: {missing_mean}")
+#     print(f"Missing std: {missing_std}")
+
+
+# if __name__ == "__main__":
+#     parser = argparse.ArgumentParser()
+#     parser.add_argument("--stats_path", type=str, required=True)
+#     args = parser.parse_args()
+
+#     main(args)
+
+
+# import json
+# import math
+# import re
+# from collections import defaultdict
+# import hydra
+
+# from datasets import load_from_disk
+# from core.utils.helpers import get_tokenizer
+# from transformers import AutoTokenizer
+# # =========================================================
+# # CONFIG
+# # =========================================================
+
+# DATASET_NAME = "eicu"
+
+# TRAIN_DATASET_DIR = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/train_dataset_4096"
+# VAL_DATASET_DIR   = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/valid_dataset_4096"
+
+# OUTPUT_STATS_PATH = "/ssd-shared/julian_data/eicu/event_code_stats_debug2.json"
+# OUTPUT_TRAIN_JSON = "/ssd-shared/julian_data/eicu/train_supervised_debug2.json"
+# OUTPUT_VAL_JSON   = "/ssd-shared/julian_data/eicu/val_supervised_debug2.json"
+# TOKENIZER_PATH = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/tokenizer"
+# MAX_ROWS = None
+# EPS = 1e-6
+
+# digit_or_dot = re.compile(r"^[\d\.\-]+$")
+
+# LAB_EVENT_TYPES = {"lab", "microlab"}
+
+# GENDER_MAP = {"male": 0, "female": 1}
+# RACE_LIST = ["white", "black", "asian", "hispanic", "other"]
+
+# # =========================================================
+# # LAB MAP (STRICT)
+# # =========================================================
+
+# LAB_MAP = {
+#     "bedside glucose": ("bedside glucose", "mg/dL"),
+#     "potassium": ("potassium", "mmol/L"),
+#     "sodium": ("sodium", "mmol/L"),
+#     "glucose": ("glucose", "mg/dL"),
+#     "hgb": ("hgb", "g/dL"),
+#     "chloride": ("chloride", "mmol/L"),
+#     "creatinine": ("creatinine", "mg/dL"),
+#     "hct": ("hct", "%"),
+#     "bun": ("bun", "mg/dL"),
+#     "calcium": ("calcium", "mg/dL"),
+#     "bicarbonate": ("bicarbonate", "mmol/L"),
+#     "platelets x 1000": ("platelets x 1000", "K/mcL"),
+#     "wbc x 1000": ("wbc x 1000", "K/mcL"),
+#     "rbc": ("rbc", "M/mcL"),
+#     "mcv": ("mcv", "fL"),
+#     "mchc": ("mchc", "g/dL"),
+#     "mch": ("mch", "pg"),
+#     "rdw": ("rdw", "%"),
+#     "anion gap": ("anion gap", ""),  # no unit
+#     "magnesium": ("magnesium", "mg/dL"),
+#     "mpv": ("mpv", "fL"),
+#     "pao2": ("pao2", "mm Hg"),
+#     "paco2": ("paco2", "mm Hg"),
+#     "ph": ("ph", ""),  # no unit
+#     "monos": ("monos", "%"),
+#     "lymphs": ("lymphs", "%"),
+#     "hco3": ("hco3", "mmol/L"),
+#     "phosphate": ("phosphate", "mg/dL"),
+#     "polys": ("polys", "%"),
+#     "fio2": ("fio2", "%"),
+#     "albumin": ("albumin", "g/dL"),
+#     "base excess": ("base excess", "mEq/L"),
+#     "o2 sat": ("o2 sat", "%"),
+#     "ast": ("ast", "Units/L"),
+#     "total protein": ("total protein", "g/dL"),
+#     "alt": ("alt", "Units/L"),
+#     "alkaline phos": ("alkaline phos", "Units/L"),
+#     "total bilirubin": ("total bilirubin", "mg/dL"),
+#     "pt - inr": ("pt - inr", "ratio"),
+#     "eos": ("eos", "%"),
+#     "basos": ("basos", "%"),
+# }
+
+# # =========================================================
+# # HELPERS
+# # =========================================================
+
+# def normalize_name(name):
+#     name = name.lower()
+
+#     # 🔥 add synonym fixes
+#     name = name.replace("lymphocytes", "lymphs")
+#     name = name.replace("alkaline phosphatase", "alkaline phos")
+#     name = name.replace("phosphorus", "phosphate")
+#     name = name.replace("pt inr", "pt - inr")
+#     name = name.replace("inr", "pt - inr")
+
+#     name = re.sub(r"\(.*?\)", "", name)
+#     name = re.sub(r"[^\w\s]", " ", name)
+#     name = re.sub(r"\s+", " ", name).strip()
+
+#     return name
+
+
+# def match_lab(name):
+#     name = normalize_name(name)
+#     tokens = set(name.split())
+
+#     best_match = None
+#     best_score = 0
+
+#     for k in LAB_MAP:
+#         k_norm = normalize_name(k)
+#         k_tokens = set(k_norm.split())
+
+#         overlap = len(tokens & k_tokens)
+
+#         # require at least 1 meaningful token overlap
+#         if overlap == 0:
+#             continue
+
+#         # prefer stronger matches
+#         score = overlap / len(k_tokens)
+
+#         if score > best_score:
+#             best_score = score
+#             best_match = k
+
+#     # threshold to avoid bad matches
+#     if best_match and best_score >= 0.5:
+#         return LAB_MAP[best_match]
+#     return None, None
+
+
+# def parse_lab_event(rest):
+#     tokens = rest[1:]
+
+#     val_idx = None
+#     for i in reversed(range(len(tokens))):
+#         if digit_or_dot.match(tokens[i]):
+#             val_idx = i
+#             break
+
+#     if val_idx is None:
+#         return " ".join(tokens), None
+
+#     name_tokens = tokens[:val_idx]
+#     val_token = tokens[val_idx]
+
+#     # 🔥 FIX: avoid "1000" bug
+#     if val_token in {"1000", "100"} and "x" in name_tokens:
+#         return " ".join(tokens), None
+
+#     try:
+#         value = float(val_token)
+#     except:
+#         value = None
+
+#     name = " ".join(name_tokens)
+#     return name, value
+
+
+# def extract_header_and_body(text):
+#     idx = text.find("[DAY_")
+#     return (text[:idx], text[idx:]) if idx != -1 else (text, "")
+
+
+# def decode_body_to_events(body):
+#     return [e.strip() for e in body.split("|endofevent|") if e.strip()]
+
+
+# def parse_event_text(event_text):
+#     parts = event_text.split()
+#     time_tokens, rest = [], []
+#     for p in parts:
+#         if p.startswith("[") and p.endswith("]"):
+#             time_tokens.append(p[1:-1])
+#         else:
+#             rest.append(p)
+#     return {"time_tokens": time_tokens, "rest_tokens": rest}
+
+
+# def time_tokens_to_minutes(tokens):
+#     d, h, m = 1, 0, 0
+#     for t in tokens:
+#         if t.startswith("DAY_"):
+#             d = int(t.split("_")[1])
+#         elif t.endswith("h"):
+#             h = int(t[:-1])
+#         elif t.endswith("m"):
+#             m = int(t[:-1])
+#     return (d - 1) * 1440 + h * 60 + m
+
+
+# def parse_static_header(header):
+#     parts = header.lower().split("|")
+#     age, gender, race = None, None, None
+
+#     for p in parts:
+#         if "age" in p:
+#             try: age = float(p.split()[1])
+#             except: pass
+#         elif "gender" in p:
+#             gender = p.split()[1]
+#         elif "race" in p:
+#             race = p.split()[1]
+
+#     return {
+#         "age_raw": age,
+#         "gender_id": GENDER_MAP.get(gender, -1),
+#         "race_id": RACE_LIST.index(race) if race in RACE_LIST else 4
+#     }
+
+
+# def normalize_z(v, mean, std):
+#     return (v - mean) / (std + EPS) if std else 0.0
+
+
+# # =========================================================
+# # PASS 1
+# # =========================================================
+# unknown_labs = defaultdict(int)
+
+# def pass1_compute_stats(ds, tokenizer):
+#     value_stats = defaultdict(list)
+#     counts = defaultdict(int)
+#     age_values = []
+
+#     for i in range(len(ds)):
+#         text = tokenizer.decode(ds[i]["tokens"])
+
+#         header, body = extract_header_and_body(text)
+#         static = parse_static_header(header)
+
+#         if static["age_raw"] is not None:
+#             age_values.append(static["age_raw"])
+
+#         for ev in decode_body_to_events(body):
+#             parsed = parse_event_text(ev)
+#             rest = parsed["rest_tokens"]
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype in LAB_EVENT_TYPES:
+#                 raw_name, val = parse_lab_event(rest)
+
+#                 canon_name, unit = match_lab(raw_name)
+#                 if canon_name is None:
+#                     unknown_labs[normalize_name(raw_name)] += 1
+#                     continue
+
+#                 name = canon_name
+#             else:
+#                 continue
+
+#             key = (etype, name)
+#             counts[key] += 1
+
+#             if val is not None:
+#                 value_stats[key].append(val)
+
+#     entries = []
+
+#     for (etype, name), count in counts.items():
+#         vals = value_stats.get((etype, name), [])
+
+#         if len(vals) < 5:
+#             continue
+
+#         mean = sum(vals)/len(vals)
+#         std = math.sqrt(sum((v-mean)**2 for v in vals)/len(vals))
+
+#         unit = LAB_MAP[name][1]
+
+#         entries.append({
+#             "event_type": etype,
+#             "code_name": name,
+#             "unit": unit,
+#             "count": count,
+#             "mean": mean,
+#             "std": std
+#         })
+
+#     code_map = {}
+#     for i, e in enumerate(entries):
+#         e["code_id"] = i
+#         code_map[(e["event_type"], e["code_name"])] = e
+
+#     return code_map
+
+
+# # =========================================================
+# # PASS 2
+# # =========================================================
+
+# def process_dataset(ds, tokenizer, code_map, label=""):
+#     out = []
+
+#     for i in range(len(ds)):
+#         text = tokenizer.decode(ds[i]["tokens"])
+
+#         header, body = extract_header_and_body(text)
+#         static = parse_static_header(header)
+
+#         parsed = [parse_event_text(e) for e in decode_body_to_events(body)]
+#         if not parsed:
+#             continue
+
+#         t_abs = [time_tokens_to_minutes(e["time_tokens"]) for e in parsed]
+#         t_log = [math.log(x+EPS) for x in t_abs]
+
+#         codes, vals, times = [], [], []
+
+#         for ev, t in zip(parsed, t_log):
+#             rest = ev["rest_tokens"]
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype in LAB_EVENT_TYPES:
+#                 raw_name, raw = parse_lab_event(rest)
+
+#                 canon_name, unit = match_lab(raw_name)
+#                 if canon_name is None:
+#                     continue
+
+#                 key = (etype, canon_name)
+#                 if key not in code_map:
+#                     continue
+
+#                 entry = code_map[key]
+
+#                 val = normalize_z(raw, entry["mean"], entry["std"])
+
+#                 out.append({
+#                     "events": {
+#                         "codes": codes.copy(),
+#                         "values": vals.copy(),
+#                         "times": times.copy()
+#                     },
+#                     "target": {
+#                         "code": entry["code_id"],
+#                         "value": val,
+#                         "time": t
+#                     }
+#                 })
+
+#                 codes.append(entry["code_id"])
+#                 vals.append(val)
+#                 times.append(t)
+
+#     print(f"{label}: {len(out)} samples")
+#     return out
+
+
+# # =========================================================
+# # MAIN
+# # =========================================================
+
+# @hydra.main(config_path="../config", config_name="config", version_base="1.3")
+# def main(cfg):
+#     #tok = get_tokenizer(cfg)
+#     tok = AutoTokenizer.from_pretrained(TOKENIZER_PATH)
+#     train_ds = load_from_disk(TRAIN_DATASET_DIR)
+#     val_ds   = load_from_disk(VAL_DATASET_DIR)
+
+#     #code_map = pass1_compute_stats(train_ds, tok)
+
+#     #stats = list(code_map.values())
+    
+#     print("\n========== PASS 1 SUMMARY ==========")
+
+#     # total labs (after filtering)
+#     # num_labs = len([k for k in code_map if k[0] in LAB_EVENT_TYPES])
+#     # print(f"Number of lab types: {num_labs}")
+
+#     # # optional: list them
+#     # print("\nLab names:")
+#     # for (etype, name), entry in code_map.items():
+#     #     if etype in LAB_EVENT_TYPES:
+#     #         print(f"- {name} ({entry['unit']})")
+
+#     # with open(OUTPUT_STATS_PATH, "w") as f:
+#     #     json.dump(stats, f, indent=2)
+
+#     # train = process_dataset(train_ds, tok, code_map, "train")
+#     # val   = process_dataset(val_ds, tok, code_map, "val")
+
+#     # with open(OUTPUT_TRAIN_JSON, "w") as f:
+#     #     json.dump(train, f)
+
+#     # with open(OUTPUT_VAL_JSON, "w") as f:
+#     #     json.dump(val, f)
+#     # ======================================
+# #    SAVE UNKNOWN LABS TO TXT
+# # ======================================
+
+#     unknown_path = "/ssd-shared/julian_data/eicu/unknown_labs.txt"
+
+#     #sorted_unknown = sorted(unknown_labs.items(), key=lambda x: -x[1])
+
+#     # with open(unknown_path, "w") as f:
+#     #     for name, count in sorted_unknown:
+#     #         f.write(f"{name} ({count})\n")
+
+#     print(f"\nSaved unknown labs → {unknown_path}")
+#     print(f"Total unknown lab types: {len(sorted_unknown)}")
+#     print("DONE")
+
+
+# if __name__ == "__main__":
+#     main()
+
+
+# import json
+# import math
+# import re
+# from collections import defaultdict
+# import hydra
+
+# from datasets import load_from_disk
+# from core.utils.helpers import get_tokenizer
+# from transformers import AutoTokenizer
+# # =========================================================
+# # CONFIG
+# # =========================================================
+
+# TRAIN_DATASET_DIR = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/train_dataset_4096"
+# VAL_DATASET_DIR   = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/valid_dataset_4096"
+# TOKENIZER_PATH = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/tokenizer"
+# OUTPUT_STATS_PATH = "/ssd-shared/julian_data/eicu/event_code_stats.json"
+# OUTPUT_TRAIN_JSON = "/ssd-shared/julian_data/eicu/train_supervised.json"
+# OUTPUT_VAL_JSON   = "/ssd-shared/julian_data/eicu/val_supervised.json"
+# IGNORED_LABS_PATH = "/ssd-shared/julian_data/eicu/unknown_labs.txt"
+
+# EPS = 1e-6
+# digit_or_dot = re.compile(r"^[\d\.\-]+$")
+
+# LAB_EVENT_TYPES = {"lab", "microlab"}
+
+# # =========================================================
+# # LAB MAP (41 labs)
+# # =========================================================
+
+# LAB_MAP = {
+#     "bedside glucose": ("bedside glucose", "mg/dL"),
+#     "potassium": ("potassium", "mmol/L"),
+#     "sodium": ("sodium", "mmol/L"),
+#     "glucose": ("glucose", "mg/dL"),
+#     "hgb": ("hgb", "g/dL"),
+#     "chloride": ("chloride", "mmol/L"),
+#     "creatinine": ("creatinine", "mg/dL"),
+#     "hct": ("hct", "%"),
+#     "bun": ("bun", "mg/dL"),
+#     "calcium": ("calcium", "mg/dL"),
+#     "bicarbonate": ("bicarbonate", "mmol/L"),
+#     "platelets x 1000": ("platelets x 1000", "K/mcL"),
+#     "wbc x 1000": ("wbc x 1000", "K/mcL"),
+#     "rbc": ("rbc", "M/mcL"),
+#     "mcv": ("mcv", "fL"),
+#     "mchc": ("mchc", "g/dL"),
+#     "mch": ("mch", "pg"),
+#     "rdw": ("rdw", "%"),
+#     "anion gap": ("anion gap", ""),
+#     "magnesium": ("magnesium", "mg/dL"),
+#     "mpv": ("mpv", "fL"),
+#     "pao2": ("pao2", "mm Hg"),
+#     "paco2": ("paco2", "mm Hg"),
+#     "ph": ("ph", ""),
+#     "monos": ("monos", "%"),
+#     "lymphocytes": ("lymphocytes", "%"),
+#     "hco3": ("hco3", "mmol/L"),
+#     "phosphate": ("phosphate", "mg/dL"),
+#     "polys": ("polys", "%"),
+#     "fio2": ("fio2", "%"),
+#     "albumin": ("albumin", "g/dL"),
+#     "base excess": ("base excess", "mEq/L"),
+#     "o2 sat": ("o2 sat", "%"),
+#     "ast": ("ast", "Units/L"),
+#     "total protein": ("total protein", "g/dL"),
+#     "alt": ("alt", "Units/L"),
+#     "alkaline phos": ("alkaline phos", "Units/L"),
+#     "total bilirubin": ("total bilirubin", "mg/dL"),
+#     "pt - inr": ("pt - inr", "ratio"),
+#     "eos": ("eos", "%"),
+#     "basos": ("basos", "%"),
+# }
+
+# # =========================================================
+# # NORMALIZATION
+# # =========================================================
+
+# def normalize_name(name):
+#     name = name.lower()
+
+#     name = name.replace("lymphocytes", "lymphs")
+#     name = name.replace("alkaline phosphatase", "alkaline phos")
+#     name = name.replace("phosphorus", "phosphate")
+#     name = name.replace("pt inr", "pt - inr")
+
+#     name = re.sub(r"\(.*?\)", "", name)
+#     name = re.sub(r"[^\w\s]", " ", name)
+#     name = re.sub(r"\s+", " ", name).strip()
+
+#     return name
+
+
+# def match_lab(name):
+#     name = normalize_name(name)
+#     tokens = set(name.split())
+
+#     best_match = None
+#     best_score = 0
+
+#     for k in LAB_MAP:
+#         k_tokens = set(normalize_name(k).split())
+
+#         overlap = len(tokens & k_tokens)
+#         if overlap == 0:
+#             continue
+
+#         score = overlap / len(k_tokens)
+
+#         if score > best_score:
+#             best_score = score
+#             best_match = k
+
+#     if best_match and best_score >= 0.5:
+#         return LAB_MAP[best_match]
+
+#     return None, None
+
+# # =========================================================
+# # PARSING
+# # =========================================================
+
+# def parse_lab_event(rest):
+#     tokens = rest[1:]
+
+#     val_idx = None
+#     for i in reversed(range(len(tokens))):
+#         if digit_or_dot.match(tokens[i]):
+#             val_idx = i
+#             break
+
+#     if val_idx is None:
+#         return " ".join(tokens), None
+
+#     name_tokens = tokens[:val_idx]
+#     val_token = tokens[val_idx]
+
+#     if val_token in {"1000", "100"} and "x" in name_tokens:
+#         return " ".join(tokens), None
+
+#     try:
+#         value = float(val_token)
+#     except:
+#         value = None
+
+#     return " ".join(name_tokens), value
+
+
+# def extract_header_and_body(text):
+#     idx = text.find("[DAY_")
+#     return (text[:idx], text[idx:]) if idx != -1 else (text, "")
+
+
+# def decode_body_to_events(body):
+#     return [e.strip() for e in body.split("|endofevent|") if e.strip()]
+
+
+# def parse_event_text(event_text):
+#     parts = event_text.split()
+#     time_tokens, rest = [], []
+#     for p in parts:
+#         if p.startswith("[") and p.endswith("]"):
+#             time_tokens.append(p[1:-1])
+#         else:
+#             rest.append(p)
+#     return {"time_tokens": time_tokens, "rest_tokens": rest}
+
+
+# def time_tokens_to_minutes(tokens):
+#     d, h, m = 1, 0, 0
+#     for t in tokens:
+#         if t.startswith("DAY_"):
+#             d = int(t.split("_")[1])
+#         elif t.endswith("h"):
+#             h = int(t[:-1])
+#         elif t.endswith("m"):
+#             m = int(t[:-1])
+#     return (d - 1) * 1440 + h * 60 + m
+
+
+# def parse_other(rest):
+#     return normalize_name(" ".join(rest[1:]))
+
+# def normalize_z(v, mean, std):
+#     return (v - mean) / (std + EPS) if std else 0.0
+
+# # =========================================================
+# # PASS 1
+# # =========================================================
+
+# def pass1_compute_stats(ds, tokenizer):
+#     value_stats = defaultdict(list)
+#     counts = defaultdict(int)
+#     unknown_labs = defaultdict(int)
+
+#     for i in range(len(ds)):
+#         text = tokenizer.decode(ds[i]["tokens"])
+#         _, body = extract_header_and_body(text)
+
+#         for ev in decode_body_to_events(body):
+#             parsed = parse_event_text(ev)
+#             rest = parsed["rest_tokens"]
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype in LAB_EVENT_TYPES:
+#                 raw_name, val = parse_lab_event(rest)
+#                 canon_name, unit = match_lab(raw_name)
+
+#                 if canon_name is None:
+#                     unknown_labs[normalize_name(raw_name)] += 1
+#                     continue
+
+#                 key = (etype, canon_name)
+#                 counts[key] += 1
+
+#                 if val is not None:
+#                     value_stats[key].append(val)
+
+#             else:
+#                 name = parse_other(rest)
+#                 key = (etype, name)
+#                 counts[key] += 1
+
+#     entries = []
+
+#     for (etype, name), count in counts.items():
+
+#         if etype in LAB_EVENT_TYPES:
+#             vals = value_stats.get((etype, name), [])
+            
+#             if len(vals) < 5:
+#                 continue
+
+#             mean = sum(vals)/len(vals)
+#             std = math.sqrt(sum((v-mean)**2 for v in vals)/len(vals))
+#             unit = LAB_MAP[name][1]
+
+#         else:
+#             mean, std, unit = None, None, None
+
+#         entries.append({
+#             "event_type": etype,
+#             "code_name": name,
+#             "unit": unit,
+#             "count": count,
+#             "mean": mean,
+#             "std": std
+#         })
+
+#     code_map = {}
+#     for i, e in enumerate(entries):
+#         e["code_id"] = i
+#         code_map[(e["event_type"], e["code_name"])] = e
+
+#     # DEBUG
+#     num_labs = len([k for k in code_map if k[0] in LAB_EVENT_TYPES])
+#     print("\n========== PASS 1 SUMMARY ==========")
+#     print(f"Number of lab types: {num_labs}")
+
+#     # save unknown labs
+#     with open(IGNORED_LABS_PATH, "w") as f:
+#         for name, count in sorted(unknown_labs.items(), key=lambda x: -x[1]):
+#             f.write(f"{name} ({count})\n")
+
+#     return code_map
+
+# # =========================================================
+# # PASS 2
+# # =========================================================
+
+# def process_dataset(ds, tokenizer, code_map, label=""):
+#     out = []
+
+#     for i in range(len(ds)):
+#         text = tokenizer.decode(ds[i]["tokens"])
+#         _, body = extract_header_and_body(text)
+
+#         parsed = [parse_event_text(e) for e in decode_body_to_events(body)]
+#         if not parsed:
+#             continue
+
+#         t_abs = [time_tokens_to_minutes(e["time_tokens"]) for e in parsed]
+
+#         codes, vals, times = [], [], []
+
+#         for ev, t in zip(parsed, t_abs):
+#             rest = ev["rest_tokens"]
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype in LAB_EVENT_TYPES:
+#                 raw_name, raw = parse_lab_event(rest)
+#                 canon_name, _ = match_lab(raw_name)
+
+#                 if canon_name is None:
+#                     continue
+
+#                 key = (etype, canon_name)
+#                 if key not in code_map:
+#                     continue
+
+#                 entry = code_map[key]
+
+#                 if raw is None:
+#                     continue
+                    
+#                 val = normalize_z(raw, entry["mean"], entry["std"])
+
+#                 if len(codes) > 0:
+#                     out.append({
+#                         "events": {
+#                             "codes": codes.copy(),
+#                             "values": vals.copy(),
+#                             "times": times.copy()
+#                         },
+#                         "target": {
+#                             "code": entry["code_id"],
+#                             "value": val,
+#                             "time": t
+#                         }
+#                     })
+
+#                 codes.append(entry["code_id"])
+#                 vals.append(val)
+#                 times.append(t)
+
+#             else:
+#                 name = parse_other(rest)
+#                 key = (etype, name)
+
+#                 if key not in code_map:
+#                     continue
+
+#                 entry = code_map[key]
+
+#                 codes.append(entry["code_id"])
+#                 vals.append(0.0)
+#                 times.append(t)
+
+#     print(f"{label}: {len(out)} samples")
+#     return out
+
+# # =========================================================
+# # MAIN
+# # =========================================================
+
+# @hydra.main(config_path="../config", config_name="config", version_base="1.3")
+# def main(cfg):
+#     #tok = get_tokenizer(cfg)
+#     tok = AutoTokenizer.from_pretrained(TOKENIZER_PATH)
+#     train_ds = load_from_disk(TRAIN_DATASET_DIR)
+#     val_ds   = load_from_disk(VAL_DATASET_DIR)
+    
+#     code_map = pass1_compute_stats(train_ds, tok)
+
+#     stats = list(code_map.values())
+
+#     with open(OUTPUT_STATS_PATH, "w") as f:
+#         json.dump(stats, f, indent=2)
+
+#     train = process_dataset(train_ds, tok, code_map, "train")
+#     val   = process_dataset(val_ds, tok, code_map, "val")
+
+#     with open(OUTPUT_TRAIN_JSON, "w") as f:
+#         json.dump(train, f)
+
+#     with open(OUTPUT_VAL_JSON, "w") as f:
+#         json.dump(val, f)
+
+#     print("\nDONE")
+
+# if __name__ == "__main__":
+#     main()
+
+
+# import json
+# import math
+# import re
+# from collections import defaultdict
+# import hydra
+
+# from datasets import load_from_disk
+# from core.utils.helpers import get_tokenizer
+
+# # =========================================================
+# # CONFIG
+# # =========================================================
+
+# TRAIN_DATASET_DIR = "/ssd-shared/julian_data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime/train_dataset_4096"
+# VAL_DATASET_DIR   = "/ssd-shared/julian_data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime/valid_dataset_4096"
+
+# OUTPUT_STATS_PATH = "/ssd-shared/julian_data/mimic/event_code_stats_debug.json"
+# OUTPUT_TRAIN_JSON = "/ssd-shared/julian_data/mimic/train_supervised_debug.json"
+# OUTPUT_VAL_JSON   = "/ssd-shared/julian_data/mimic/val_supervised_debug.json"
+# UNKNOWN_LABS_PATH = "/ssd-shared/julian_data/mimic/unknown_labs.txt"
+
+# EPS = 1e-6
+# digit_or_dot = re.compile(r"^[\d\.\-]+$")
+
+# LAB_EVENT_TYPES = {"labevents"}
+
+# # =========================================================
+# # LAB MAP (MIMIC)
+# # =========================================================
+
+# LAB_MAP = {
+#     "glucose": ("glucose", "mg/dL"),
+#     "sodium": ("sodium", "mEq/L"),
+#     "potassium": ("potassium", "mEq/L"),
+#     "ph": ("ph", "units"),
+#     "chloride": ("chloride", "mEq/L"),
+#     "hemoglobin": ("hemoglobin", "g/dL"),
+#     "bicarbonate": ("bicarbonate", "mEq/L"),
+#     "hematocrit": ("hematocrit", "%"),
+#     "anion gap": ("anion gap", "mEq/L"),
+#     "urea nitrogen": ("urea nitrogen", "mg/dL"),
+#     "creatinine": ("creatinine", "mg/dL"),
+#     "magnesium": ("magnesium", "mg/dL"),
+#     "phosphate": ("phosphate", "mg/dL"),
+#     "calcium total": ("calcium total", "mg/dL"),
+#     "platelet count": ("platelet count", "K/uL"),
+#     "po2": ("po2", "mm Hg"),
+#     "base excess": ("base excess", "mEq/L"),
+#     "pco2": ("pco2", "mm Hg"),
+#     "calculated total co2": ("calculated total co2", "mEq/L"),
+#     "white blood cells": ("white blood cells", "K/uL"),
+#     "red blood cells": ("red blood cells", "m/uL"),
+#     "mch": ("mch", "pg"),
+#     "rdw": ("rdw", "%"),
+#     "mchc": ("mchc", "g/dL"),
+#     "mcv": ("mcv", "fL"),
+#     "ptt": ("ptt", "sec"),
+#     "inr pt": ("inr pt", "ratio"),
+#     "pt": ("pt", "sec"),
+#     "l": ("l", "U"),
+#     "lactate": ("lactate", "mmol/L"),
+#     "h": ("h", "U"),
+#     "rdw sd": ("rdw sd", "fL"),
+#     "free calcium": ("free calcium", "mmol/L"),
+#     "i": ("i", "U"),
+#     "oxygen saturation": ("oxygen saturation", "%"),
+#     "potassium whole blood": ("potassium whole blood", "mEq/L"),
+#     "ast": ("ast", "IU/L"),
+#     "alkaline phosphatase": ("alkaline phosphatase", "IU/L"),
+#     "alt": ("alt", "IU/L"),
+#     "bilirubin total": ("bilirubin total", "mg/dL"),
+#     "temperature": ("temperature", "°C"),
+#     "ld": ("ld", "IU/L"),
+#     "albumin": ("albumin", "g/dL"),
+#     "lymphocytes": ("lymphocytes", "%"),
+# }
+# # =========================================================
+# # NORMALIZATION
+# # =========================================================
+
+# def normalize_name(name):
+#     name = name.lower()
+
+#     # EXACT conversions only
+#     name = name.replace("calcium, total", "calcium total")
+#     name = name.replace("bilirubin, total", "bilirubin total")
+#     name = name.replace("inr ( pt )", "inr pt")
+#     name = name.replace("rdw - sd", "rdw sd")
+#     name = name.replace("potassium, whole blood", "potassium whole blood")
+
+#     name = name.replace("asparate aminotransferase", "ast")
+#     name = name.replace("alanine aminotransferase", "alt")
+#     name = name.replace("lactate dehydrogenase", "ld")
+
+#     name = re.sub(r"\(.*?\)", "", name)
+#     name = re.sub(r"[^\w\s]", " ", name)
+#     name = re.sub(r"\s+", " ", name).strip()
+
+#     return name
+
+
+# def match_lab(name):
+#     name = normalize_name(name)
+
+#     if name is None:
+#         return None, None
+
+#     for k in LAB_MAP:
+#         if k in name:
+#             return LAB_MAP[k]
+
+#     return None, None
+
+# # =========================================================
+# # PARSING
+# # =========================================================
+
+# def parse_lab_event(rest):
+#     tokens = rest[1:]
+
+#     val_idx = None
+#     for i in reversed(range(len(tokens))):
+#         if digit_or_dot.match(tokens[i]):
+#             val_idx = i
+#             break
+
+#     if val_idx is None:
+#         return " ".join(tokens), None
+
+#     name_tokens = tokens[:val_idx]
+#     val_token = tokens[val_idx]
+
+#     try:
+#         value = float(val_token)
+#     except:
+#         value = None
+
+#     return " ".join(name_tokens), value
+
+
+# def extract_header_and_body(text):
+#     idx = text.find("[DAY_")
+#     return (text[:idx], text[idx:]) if idx != -1 else (text, "")
+
+
+# def decode_body_to_events(body):
+#     return [e.strip() for e in body.split("|endofevent|") if e.strip()]
+
+
+# def parse_event_text(event_text):
+#     parts = event_text.split()
+#     time_tokens, rest = [], []
+#     for p in parts:
+#         if p.startswith("[") and p.endswith("]"):
+#             time_tokens.append(p[1:-1])
+#         else:
+#             rest.append(p)
+#     return {"time_tokens": time_tokens, "rest_tokens": rest}
+
+
+# def time_tokens_to_minutes(tokens):
+#     d, h, m = 1, 0, 0
+#     for t in tokens:
+#         if t.startswith("DAY_"):
+#             d = int(t.split("_")[1])
+#         elif t.endswith("h"):
+#             h = int(t[:-1])
+#         elif t.endswith("m"):
+#             m = int(t[:-1])
+#     return (d - 1) * 1440 + h * 60 + m
+
+
+# def parse_other(rest):
+#     return normalize_name(" ".join(rest[1:]))
+
+
+# def normalize_z(v, mean, std):
+#     return (v - mean) / (std + EPS) if std else 0.0
+
+# # =========================================================
+# # PASS 1
+# # =========================================================
+
+# def pass1_compute_stats(ds, tokenizer):
+#     value_stats = defaultdict(list)
+#     counts = defaultdict(int)
+#     unknown_labs = defaultdict(int)
+
+#     for i in range(len(ds)):
+#         text = tokenizer.decode(ds[i]["tokens"])
+#         _, body = extract_header_and_body(text)
+
+#         for ev in decode_body_to_events(body):
+#             parsed = parse_event_text(ev)
+#             rest = parsed["rest_tokens"]
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype in LAB_EVENT_TYPES:
+#                 raw_name, val = parse_lab_event(rest)
+#                 canon_name, unit = match_lab(raw_name)
+
+#                 if canon_name is None:
+#                     unknown_labs[normalize_name(raw_name)] += 1
+#                     continue
+
+#                 key = (etype, canon_name)
+#                 counts[key] += 1
+
+#                 if val is not None:
+#                     value_stats[key].append(val)
+
+#             else:
+#                 name = parse_other(rest)
+#                 key = (etype, name)
+#                 counts[key] += 1
+
+#     entries = []
+
+#     for (etype, name), count in counts.items():
+
+#         if etype in LAB_EVENT_TYPES:
+#             vals = value_stats.get((etype, name), [])
+
+#             if len(vals) < 5:
+#                 continue
+
+#             mean = sum(vals)/len(vals)
+#             std = math.sqrt(sum((v-mean)**2 for v in vals)/len(vals))
+#             unit = LAB_MAP[name][1]
+
+#         else:
+#             mean, std, unit = None, None, None
+
+#         entries.append({
+#             "event_type": etype,
+#             "code_name": name,
+#             "unit": unit,
+#             "count": count,
+#             "mean": mean,
+#             "std": std
+#         })
+
+#     code_map = {}
+#     for i, e in enumerate(entries):
+#         e["code_id"] = i
+#         code_map[(e["event_type"], e["code_name"])] = e
+
+#     print("\n========== PASS 1 SUMMARY ==========")
+#     print(f"Number of lab types: {len([k for k in code_map if k[0] in LAB_EVENT_TYPES])}")
+
+#     with open(UNKNOWN_LABS_PATH, "w") as f:
+#         for name, count in sorted(unknown_labs.items(), key=lambda x: -x[1]):
+#             f.write(f"{name} ({count})\n")
+
+#     return code_map
+
+# # =========================================================
+# # PASS 2
+# # =========================================================
+
+# def process_dataset(ds, tokenizer, code_map, label=""):
+#     out = []
+
+#     for i in range(len(ds)):
+#         text = tokenizer.decode(ds[i]["tokens"])
+#         _, body = extract_header_and_body(text)
+
+#         parsed = [parse_event_text(e) for e in decode_body_to_events(body)]
+#         if not parsed:
+#             continue
+
+#         t_abs = [time_tokens_to_minutes(e["time_tokens"]) for e in parsed]
+
+#         codes, vals, times = [], [], []
+
+#         for ev, t in zip(parsed, t_abs):
+#             rest = ev["rest_tokens"]
+#             if not rest:
+#                 continue
+
+#             etype = rest[0].lower()
+
+#             if etype in LAB_EVENT_TYPES:
+#                 raw_name, raw = parse_lab_event(rest)
+#                 canon_name, _ = match_lab(raw_name)
+
+#                 if canon_name is None:
+#                     continue
+
+#                 key = (etype, canon_name)
+#                 if key not in code_map:
+#                     continue
+
+#                 entry = code_map[key]
+#                 val = normalize_z(raw, entry["mean"], entry["std"])
+
+#                 if len(codes) > 0:
+#                     out.append({
+#                         "events": {
+#                             "codes": codes.copy(),
+#                             "values": vals.copy(),
+#                             "times": times.copy()
+#                         },
+#                         "target": {
+#                             "code": entry["code_id"],
+#                             "value": val,
+#                             "time": t
+#                         }
+#                     })
+
+#                 codes.append(entry["code_id"])
+#                 vals.append(val)
+#                 times.append(t)
+
+#             else:
+#                 name = parse_other(rest)
+#                 key = (etype, name)
+
+#                 if key not in code_map:
+#                     continue
+
+#                 entry = code_map[key]
+
+#                 codes.append(entry["code_id"])
+#                 vals.append(0.0)
+#                 times.append(t)
+
+#     print(f"{label}: {len(out)} samples")
+#     return out
+
+# # =========================================================
+# # MAIN
+# # =========================================================
+
+# @hydra.main(config_path="../config", config_name="config", version_base="1.3")
+# def main(cfg):
+#     tok = get_tokenizer(cfg)
+
+#     train_ds = load_from_disk(TRAIN_DATASET_DIR)
+#     val_ds   = load_from_disk(VAL_DATASET_DIR)
+
+#     code_map = pass1_compute_stats(train_ds, tok)
+
+#     with open(OUTPUT_STATS_PATH, "w") as f:
+#         json.dump(list(code_map.values()), f, indent=2)
+
+#     train = process_dataset(train_ds, tok, code_map, "train")
+#     val   = process_dataset(val_ds, tok, code_map, "val")
+
+#     with open(OUTPUT_TRAIN_JSON, "w") as f:
+#         json.dump(train, f)
+
+#     with open(OUTPUT_VAL_JSON, "w") as f:
+#         json.dump(val, f)
+
+#     print("\nDONE")
+
+# if __name__ == "__main__":
+#     main()
+
+from datasets import load_from_disk
+from transformers import AutoTokenizer
+
+tokenizer = AutoTokenizer.from_pretrained("/ssd-shared/julian_data/mimic/tokenizer_with_ts")
+
+dataset = load_from_disk("/ssd-shared/julian_data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime/test_prompt_dataset_4096")
+
+for i, sample in enumerate(dataset):
+    decoded = tokenizer.decode(sample['lab_tokens'])
+    if 'pco2' in decoded.lower():
+        idx = decoded.lower().find('pco2')
+        print(f"Sample {i}")
+        print(sample['lab_value'])
+        print(decoded[max(0, idx-200):idx+300])
+        print("-" * 60)

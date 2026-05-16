@@ -1,0 +1,234 @@
+2026-03-29 16:49:11,938 - evaluate - INFO - Evaluation Results:
+2026-03-29 16:49:11,938 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 16:49:11,938 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 16:51:09,688 - evaluate - INFO - Evaluation Results:
+2026-03-29 16:51:09,688 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 16:51:09,688 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 16:53:17,647 - evaluate - INFO - Evaluation Results:
+2026-03-29 16:53:17,647 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 16:53:17,648 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:09:51,295 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:09:51,295 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:09:51,295 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:11:40,017 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:11:40,017 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:11:40,017 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:16:58,191 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:16:58,192 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:16:58,192 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:19:26,408 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:19:26,409 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:19:26,409 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:20:51,384 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:20:51,384 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:20:51,384 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:23:46,734 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:23:46,734 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:23:46,734 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:25:54,579 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:25:54,579 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:25:54,579 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:27:39,024 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:27:39,024 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:27:39,024 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:33:06,330 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:33:06,330 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:33:06,330 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:34:28,650 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:34:28,650 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:34:28,650 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-29 17:43:15,511 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:43:15,511 - evaluate - INFO - Weighted NMAE: inf
+2026-03-29 17:43:15,512 - evaluate - INFO - Weighted SMAPE: 30.573248407643312
+2026-03-29 17:51:35,531 - evaluate - INFO - Evaluation Results:
+2026-03-29 17:51:35,531 - evaluate - INFO - Weighted NMAE: nan
+2026-03-29 17:51:35,531 - evaluate - INFO - Weighted SMAPE: nan
+2026-03-30 23:10:37,845 - evaluate - INFO - Evaluation Results:
+2026-03-30 23:10:37,846 - evaluate - INFO - Weighted NMAE: 0.22710350163794224
+2026-03-30 23:10:37,846 - evaluate - INFO - Weighted SMAPE: 129.23470189187685
+2026-03-31 00:00:39,859 - evaluate - INFO - Evaluation Results:
+2026-03-31 00:00:39,860 - evaluate - INFO - Weighted NMAE: inf
+2026-03-31 00:00:39,860 - evaluate - INFO - Weighted SMAPE: 14.020926295693307
+2026-03-31 00:09:26,359 - evaluate - INFO - Evaluation Results:
+2026-03-31 00:09:26,360 - evaluate - INFO - Weighted NMAE: inf
+2026-03-31 00:09:26,360 - evaluate - INFO - Weighted SMAPE: 36.9876466140706
+2026-03-31 00:21:06,845 - evaluate - INFO - Evaluation Results:
+2026-03-31 00:21:06,845 - evaluate - INFO - Weighted NMAE: inf
+2026-03-31 00:21:06,845 - evaluate - INFO - Weighted SMAPE: 18.182566299747048
+2026-03-31 00:22:37,591 - evaluate - INFO - Evaluation Results:
+2026-03-31 00:22:37,591 - evaluate - INFO - Weighted NMAE: inf
+2026-03-31 00:22:37,591 - evaluate - INFO - Weighted SMAPE: 16.575555134582913
+2026-03-31 00:27:36,634 - evaluate - INFO - Evaluation Results:
+2026-03-31 00:27:36,635 - evaluate - INFO - Weighted NMAE: 0.21121183916604616
+2026-03-31 00:27:36,635 - evaluate - INFO - Weighted SMAPE: 18.75412821209747
+2026-04-07 11:15:51,774 - evaluate - INFO - Evaluation Results:
+2026-04-07 11:15:51,774 - evaluate - INFO - Weighted NMAE: 0.0847953216374269
+2026-04-07 11:15:51,774 - evaluate - INFO - Weighted SMAPE: 32.02391777786032
+2026-04-07 11:19:28,674 - evaluate - INFO - Evaluation Results:
+2026-04-07 11:19:28,674 - evaluate - INFO - Weighted NMAE: 0.07322929171668668
+2026-04-07 11:19:28,675 - evaluate - INFO - Weighted SMAPE: 34.93940817877794
+2026-04-07 14:38:34,005 - evaluate - INFO - Evaluation Results:
+2026-04-07 14:38:34,005 - evaluate - INFO - Weighted NMAE: 3.34891260111671e+18
+2026-04-07 14:38:34,005 - evaluate - INFO - Weighted SMAPE: 30.07318586958833
+2026-04-07 19:10:57,803 - evaluate - INFO - Evaluation Results:
+2026-04-07 19:10:57,804 - evaluate - INFO - Weighted NMAE: 0.7228652597402595
+2026-04-07 19:10:57,804 - evaluate - INFO - Weighted SMAPE: 30.12117682567118
+2026-04-07 19:13:43,946 - evaluate - INFO - Evaluation Results:
+2026-04-07 19:13:43,946 - evaluate - INFO - Weighted NMAE: 0.2934875083562065
+2026-04-07 19:13:43,946 - evaluate - INFO - Weighted SMAPE: 28.4464627152138
+2026-04-09 10:23:02,316 - evaluate - INFO - Evaluation Results:
+2026-04-09 10:23:02,316 - evaluate - INFO - Weighted NMAE: 1.5788716875364666
+2026-04-09 10:23:02,317 - evaluate - INFO - Weighted SMAPE: 42.591446475501115
+2026-04-09 10:23:37,604 - evaluate - INFO - Evaluation Results:
+2026-04-09 10:23:37,605 - evaluate - INFO - Weighted NMAE: 2.4112569825855976
+2026-04-09 10:23:37,605 - evaluate - INFO - Weighted SMAPE: 38.4594432616188
+2026-04-09 10:24:18,525 - evaluate - INFO - Evaluation Results:
+2026-04-09 10:24:18,525 - evaluate - INFO - Weighted NMAE: 2.516722498643018
+2026-04-09 10:24:18,525 - evaluate - INFO - Weighted SMAPE: 32.15978036813996
+2026-04-09 10:56:14,860 - evaluate - INFO - Evaluation Results:
+2026-04-09 10:56:14,861 - evaluate - INFO - Weighted NMAE: 1.5477031775394823
+2026-04-09 10:56:14,861 - evaluate - INFO - Weighted SMAPE: 37.69417433020692
+2026-04-09 11:03:08,495 - evaluate - INFO - Evaluation Results:
+2026-04-09 11:03:08,496 - evaluate - INFO - Weighted NMAE: 4.516862617987121
+2026-04-09 11:03:08,496 - evaluate - INFO - Weighted SMAPE: 32.2872935303753
+2026-04-09 11:19:39,261 - evaluate - INFO - Evaluation Results:
+2026-04-09 11:19:39,262 - evaluate - INFO - Weighted NMAE: nan
+2026-04-09 11:19:39,262 - evaluate - INFO - Weighted SMAPE: nan
+2026-04-09 11:20:40,401 - evaluate - INFO - Evaluation Results:
+2026-04-09 11:20:40,401 - evaluate - INFO - Weighted NMAE: 2.130440567491274
+2026-04-09 11:20:40,402 - evaluate - INFO - Weighted SMAPE: 18.884779003994375
+2026-04-10 15:20:12,436 - evaluate - INFO - Evaluation Results:
+2026-04-10 15:20:12,436 - evaluate - INFO - Weighted NMAE: 1.663767408990028
+2026-04-10 15:20:12,437 - evaluate - INFO - Weighted SMAPE: 37.3310522495304
+2026-04-13 10:44:47,077 - evaluate - INFO - Evaluation Results:
+2026-04-13 10:44:47,078 - evaluate - INFO - Weighted NMAE: 0.40923034619850807
+2026-04-13 10:44:47,078 - evaluate - INFO - Weighted SMAPE: 25.885670218007128
+2026-04-13 10:52:01,862 - evaluate - INFO - Evaluation Results:
+2026-04-13 10:52:01,863 - evaluate - INFO - Weighted NMAE: 0.30625086218119824
+2026-04-13 10:52:01,863 - evaluate - INFO - Weighted SMAPE: 37.62919056759479
+2026-04-13 10:53:44,305 - evaluate - INFO - Evaluation Results:
+2026-04-13 10:53:44,306 - evaluate - INFO - Weighted NMAE: 1.3335505687385352
+2026-04-13 10:53:44,306 - evaluate - INFO - Weighted SMAPE: 32.49176794982269
+2026-04-13 11:00:51,258 - evaluate - INFO - Evaluation Results:
+2026-04-13 11:00:51,259 - evaluate - INFO - Weighted NMAE: 1.851082995138641
+2026-04-13 11:00:51,259 - evaluate - INFO - Weighted SMAPE: 26.437562856011436
+2026-04-13 11:30:20,070 - evaluate - INFO - Evaluation Results:
+2026-04-13 11:30:20,071 - evaluate - INFO - Weighted NMAE: 0.706966562368654
+2026-04-13 11:30:20,071 - evaluate - INFO - Weighted SMAPE: 20.276985293391753
+2026-04-13 11:33:02,269 - evaluate - INFO - Evaluation Results:
+2026-04-13 11:33:02,270 - evaluate - INFO - Weighted NMAE: 0.285354843206516
+2026-04-13 11:33:02,270 - evaluate - INFO - Weighted SMAPE: 20.335164052458932
+2026-04-13 11:36:32,019 - evaluate - INFO - Evaluation Results:
+2026-04-13 11:36:32,019 - evaluate - INFO - Weighted NMAE: 2.6069213586692612
+2026-04-13 11:36:32,019 - evaluate - INFO - Weighted SMAPE: 26.945319122171224
+2026-04-13 12:15:26,974 - evaluate - INFO - Evaluation Results:
+2026-04-13 12:15:26,975 - evaluate - INFO - Weighted NMAE: 21.367218628590916
+2026-04-13 12:15:26,975 - evaluate - INFO - Weighted SMAPE: 17.867738942944897
+2026-04-13 12:17:41,805 - evaluate - INFO - Evaluation Results:
+2026-04-13 12:17:41,805 - evaluate - INFO - Weighted NMAE: 0.30299253805082654
+2026-04-13 12:17:41,805 - evaluate - INFO - Weighted SMAPE: 34.23844791962271
+2026-04-13 12:19:40,728 - evaluate - INFO - Evaluation Results:
+2026-04-13 12:19:40,728 - evaluate - INFO - Weighted NMAE: 0.28808637181902647
+2026-04-13 12:19:40,729 - evaluate - INFO - Weighted SMAPE: 22.58582238569025
+2026-04-13 12:21:33,513 - evaluate - INFO - Evaluation Results:
+2026-04-13 12:21:33,514 - evaluate - INFO - Weighted NMAE: 0.26953846628947836
+2026-04-13 12:21:33,514 - evaluate - INFO - Weighted SMAPE: 21.242282834581573
+2026-04-13 12:23:35,768 - evaluate - INFO - Evaluation Results:
+2026-04-13 12:23:35,769 - evaluate - INFO - Weighted NMAE: 0.27350226726432364
+2026-04-13 12:23:35,769 - evaluate - INFO - Weighted SMAPE: 19.567387947808726
+2026-04-13 12:27:57,397 - evaluate - INFO - Evaluation Results:
+2026-04-13 12:27:57,398 - evaluate - INFO - Weighted NMAE: 0.27758439065632845
+2026-04-13 12:27:57,398 - evaluate - INFO - Weighted SMAPE: 18.864413638572042
+2026-04-13 12:34:51,218 - evaluate - INFO - Evaluation Results:
+2026-04-13 12:34:51,219 - evaluate - INFO - Weighted NMAE: 0.27758439065632845
+2026-04-13 12:34:51,219 - evaluate - INFO - Weighted SMAPE: 18.864413638572042
+2026-04-13 12:36:05,472 - evaluate - INFO - Evaluation Results:
+2026-04-13 12:36:05,472 - evaluate - INFO - Weighted NMAE: 0.27758439065632845
+2026-04-13 12:36:05,472 - evaluate - INFO - Weighted SMAPE: 18.864413638572042
+2026-04-13 12:38:25,662 - evaluate - INFO - Evaluation Results:
+2026-04-13 12:38:25,662 - evaluate - INFO - Weighted NMAE: 0.270740833445754
+2026-04-13 12:38:25,662 - evaluate - INFO - Weighted SMAPE: 16.36793405822041
+2026-04-13 12:39:22,404 - evaluate - INFO - Evaluation Results:
+2026-04-13 12:39:22,404 - evaluate - INFO - Weighted NMAE: 0.270740833445754
+2026-04-13 12:39:22,405 - evaluate - INFO - Weighted SMAPE: 16.36793405822041
+2026-04-13 20:37:42,172 - evaluate - INFO - Evaluation Results:
+2026-04-13 20:37:42,172 - evaluate - INFO - Weighted NMAE: 0.270740833445754
+2026-04-13 20:37:42,172 - evaluate - INFO - Weighted SMAPE: 16.36793405822041
+2026-04-13 20:39:11,349 - evaluate - INFO - Evaluation Results:
+2026-04-13 20:39:11,350 - evaluate - INFO - Weighted NMAE: 0.15598709152570778
+2026-04-13 20:39:11,350 - evaluate - INFO - Weighted SMAPE: 11.459464927401894
+2026-04-13 22:41:11,729 - evaluate - INFO - Evaluation Results:
+2026-04-13 22:41:11,729 - evaluate - INFO - Weighted NMAE: 0.15598709152570778
+2026-04-13 22:41:11,729 - evaluate - INFO - Weighted SMAPE: 11.459464927401894
+2026-04-13 22:50:54,154 - evaluate - INFO - Evaluation Results:
+2026-04-13 22:50:54,154 - evaluate - INFO - Weighted NMAE: 0.15598709152570778
+2026-04-13 22:50:54,154 - evaluate - INFO - Weighted SMAPE: 11.459464927401894
+2026-04-13 22:57:16,533 - evaluate - INFO - Evaluation Results:
+2026-04-13 22:57:16,534 - evaluate - INFO - Weighted NMAE: 0.15598709152570778
+2026-04-13 22:57:16,534 - evaluate - INFO - Weighted SMAPE: 11.459464927401894
+2026-04-13 22:59:56,966 - evaluate - INFO - Evaluation Results:
+2026-04-13 22:59:56,967 - evaluate - INFO - Weighted NMAE: 0.15598709152570778
+2026-04-13 22:59:56,967 - evaluate - INFO - Weighted SMAPE: 11.459464927401894
+2026-04-13 23:12:23,876 - evaluate - INFO - Evaluation Results:
+2026-04-13 23:12:23,876 - evaluate - INFO - Weighted NMAE: 0.1527602106576986
+2026-04-13 23:12:23,876 - evaluate - INFO - Weighted SMAPE: 11.05766765461578
+2026-04-13 23:14:37,524 - evaluate - INFO - Evaluation Results:
+2026-04-13 23:14:37,524 - evaluate - INFO - Weighted NMAE: 0.1538830416601877
+2026-04-13 23:14:37,525 - evaluate - INFO - Weighted SMAPE: 13.712998514365324
+2026-04-13 23:22:57,526 - evaluate - INFO - Evaluation Results:
+2026-04-13 23:22:57,526 - evaluate - INFO - Weighted NMAE: 1.376131847346747
+2026-04-13 23:22:57,526 - evaluate - INFO - Weighted SMAPE: 20.070318716251464
+2026-04-13 23:40:32,955 - evaluate - INFO - Evaluation Results:
+2026-04-13 23:40:32,955 - evaluate - INFO - Weighted NMAE: 2.8710999438704357
+2026-04-13 23:40:32,955 - evaluate - INFO - Weighted SMAPE: 21.330323539514453
+2026-04-15 14:49:02,617 - evaluate - INFO - Evaluation Results:
+2026-04-15 14:49:02,618 - evaluate - INFO - Weighted NMAE: 0.4774882990084484
+2026-04-15 14:49:02,618 - evaluate - INFO - Weighted SMAPE: 19.89730555841526
+2026-04-15 14:54:14,185 - evaluate - INFO - Evaluation Results:
+2026-04-15 14:54:14,186 - evaluate - INFO - Weighted NMAE: 0.4774882990084484
+2026-04-15 14:54:14,186 - evaluate - INFO - Weighted SMAPE: 19.89730555841526
+2026-04-15 15:03:45,470 - evaluate - INFO - Evaluation Results:
+2026-04-15 15:03:45,471 - evaluate - INFO - Weighted NMAE: 0.4774882990084484
+2026-04-15 15:03:45,471 - evaluate - INFO - Weighted SMAPE: 19.89730555841526
+2026-04-15 15:05:14,161 - evaluate - INFO - Evaluation Results:
+2026-04-15 15:05:14,161 - evaluate - INFO - Weighted NMAE: 0.4722693949851082
+2026-04-15 15:05:14,161 - evaluate - INFO - Weighted SMAPE: 16.48500690506714
+2026-04-15 15:08:14,801 - evaluate - INFO - Evaluation Results:
+2026-04-15 15:08:14,801 - evaluate - INFO - Weighted NMAE: 0.4722693949851082
+2026-04-15 15:08:14,801 - evaluate - INFO - Weighted SMAPE: 16.48500690506714
+2026-04-15 15:10:28,547 - evaluate - INFO - Evaluation Results:
+2026-04-15 15:10:28,547 - evaluate - INFO - Weighted NMAE: 0.4722693949851082
+2026-04-15 15:10:28,548 - evaluate - INFO - Weighted SMAPE: 16.48500690506714
+2026-04-15 15:14:32,188 - evaluate - INFO - Evaluation Results:
+2026-04-15 15:14:32,189 - evaluate - INFO - Weighted NMAE: 0.4722693949851082
+2026-04-15 15:14:32,189 - evaluate - INFO - Weighted SMAPE: 16.48500690506714
+2026-04-15 15:19:03,840 - evaluate - INFO - Evaluation Results:
+2026-04-15 15:19:03,840 - evaluate - INFO - Weighted NMAE: 0.4740358875850193
+2026-04-15 15:19:03,840 - evaluate - INFO - Weighted SMAPE: 14.1973291844695
+2026-04-15 15:37:11,707 - evaluate - INFO - Evaluation Results:
+2026-04-15 15:37:11,707 - evaluate - INFO - Weighted NMAE: 0.4774882990084484
+2026-04-15 15:37:11,707 - evaluate - INFO - Weighted SMAPE: 19.89730555841526
+2026-04-15 17:51:53,270 - evaluate - INFO - Evaluation Results:
+2026-04-15 17:51:53,271 - evaluate - INFO - Weighted NMAE: 33315578402769.312
+2026-04-15 17:51:53,271 - evaluate - INFO - Weighted SMAPE: 21.41023386589676
+2026-04-15 22:22:58,045 - evaluate - INFO - Evaluation Results:
+2026-04-15 22:22:58,045 - evaluate - INFO - Weighted NMAE: 0.06812237078315239
+2026-04-15 22:22:58,045 - evaluate - INFO - Weighted SMAPE: 14.929667325446248
+2026-04-15 22:38:00,026 - evaluate - INFO - Evaluation Results:
+2026-04-15 22:38:00,027 - evaluate - INFO - Weighted NMAE: 0.0022351851819157813
+2026-04-15 22:38:00,027 - evaluate - INFO - Weighted SMAPE: 0.32059902113457756
+2026-04-16 01:06:04,819 - evaluate - INFO - Evaluation Results:
+2026-04-16 01:06:04,820 - evaluate - INFO - Weighted NMAE: 0.0002692695441925167
+2026-04-16 01:06:04,820 - evaluate - INFO - Weighted SMAPE: 0.06738172942461969
+2026-04-16 01:28:59,365 - evaluate - INFO - Evaluation Results:
+2026-04-16 01:28:59,366 - evaluate - INFO - Weighted NMAE: 0.27525783339718835
+2026-04-16 01:28:59,366 - evaluate - INFO - Weighted SMAPE: 36.74373193286446
+2026-04-16 01:37:24,563 - evaluate - INFO - Evaluation Results:
+2026-04-16 01:37:24,563 - evaluate - INFO - Weighted NMAE: 0.4488094144479034
+2026-04-16 01:37:24,563 - evaluate - INFO - Weighted SMAPE: 17.289843832774032
+2026-04-16 01:52:14,809 - evaluate - INFO - Evaluation Results:
+2026-04-16 01:52:14,810 - evaluate - INFO - Weighted NMAE: 0.12436662806470794
+2026-04-16 01:52:14,810 - evaluate - INFO - Weighted SMAPE: 16.31145856632162
+2026-04-16 06:33:53,007 - evaluate - INFO - Evaluation Results:
+2026-04-16 06:33:53,009 - evaluate - INFO - Weighted NMAE: 1.254368173945276
+2026-04-16 06:33:53,009 - evaluate - INFO - Weighted SMAPE: 18.967311673144646

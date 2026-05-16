@@ -237,5 +237,17 @@ class PromptTestDataset:
             else label[value_idx:]
         )
 
-        prompt = torch.cat((prompt, label_before_value))
+        #prompt = torch.cat((prompt, label_before_value))
         return prompt, label_value, previous_value, mean_previous_values
+
+
+
+class EHRDataset(Dataset):
+    def __init__(self, hf_dataset):
+        self.ds = hf_dataset
+
+    def __len__(self):
+        return len(self.ds)
+
+    def __getitem__(self, idx):
+        return self.ds[idx]  # return raw dict (single sample)

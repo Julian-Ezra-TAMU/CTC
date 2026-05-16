@@ -5,14 +5,24 @@ import numpy as np
 from tqdm import tqdm
 from pathlib import Path
 import random
-
+import json
 from core.utils.helpers import get_tokenizer, make_dataset
 from core.utils.post_processor import PostProcessor
 from torch.utils.data import Subset
 from transformers import AutoModelForCausalLM, AutoTokenizer
 import torch.nn.functional as F
 from safetensors.torch import load_file
-
+class CustomEncoder(json.JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, torch.Tensor):
+            return obj.detach().cpu().tolist()
+        if isinstance(obj, np.integer):
+            return int(obj)
+        if isinstance(obj, np.floating):
+            return float(obj)
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        return super().default(obj)
 def collate_fn(batch):
     prompt_tokens, label_token, prev_token, mean_prev = zip(*batch)
 
@@ -43,70 +53,62 @@ class Inference:
     def __init__(self, cfg):
         self.cfg = cfg
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.tokenizer = get_tokenizer(cfg)
+        self.tokenizer = AutoTokenizer.from_pretrained("/ssd-shared/julian_data/mimic/tokenizer_with_ts")
         self.model = self._load_local_model()
         
     def _load_local_model(self):
-        """Load local model (HF or custom Accelerate checkpoint)"""
         print(f"Loading model from {self.cfg.test.model_path}")
 
-        # -----------------------------
-        # 1. Try HuggingFace (optional)
-        # -----------------------------
-        try:
-            from transformers import AutoModelForCausalLM
-
-            model = AutoModelForCausalLM.from_pretrained(
-                self.cfg.test.model_path,
-                torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
-                device_map="auto" if torch.cuda.device_count() > 1 else None,
-                trust_remote_code=True
-            )
-
-            if torch.cuda.device_count() <= 1:
-                model = model.to(self.device)
-
-            print("✅ Loaded HuggingFace model")
-            model.eval()
-            return model
-
-        except Exception as e:
-            print(f"⚠️ Failed HF load: {e}")
-
-        # -----------------------------
-        # 2. Load custom LabTOP model
-        # -----------------------------
-        print("🔄 Loading custom LabTOPModel...")
-
         from core.models.model import LabTOPModel
-        from accelerate import Accelerator
+        from safetensors.torch import load_file
 
-        # IMPORTANT: must match training setup
-        accelerator = Accelerator()
+        # -----------------------------
+        # 1. Build tokenizer (deterministic)
+        # -----------------------------
+        self.tokenizer = get_tokenizer(self.cfg)
 
+        vocab_size = len(self.tokenizer)
+        print(f"Tokenizer vocab size: {vocab_size}")
+
+        # -----------------------------
+        # 2. Initialize model (MUST match vocab size)
+        # -----------------------------
         model = LabTOPModel(self.cfg, self.tokenizer)
 
-        # Wrap model (VERY IMPORTANT for accelerate checkpoints)
-        model = accelerator.prepare(model)
+        # 🔍 Sanity check (VERY IMPORTANT)
 
         # -----------------------------
-        # 3. Load checkpoint (CORRECT WAY)
+        # 3. Load weights
         # -----------------------------
-        ckpt_path = self.cfg.test.model_path
+        weights_path = os.path.join(self.cfg.test.model_path, "model.safetensors")
 
-        if os.path.exists(ckpt_path):
-            print(f"📦 Loading Accelerate checkpoint from: {ckpt_path}")
-            accelerator.load_state(ckpt_path)
-        else:
-            raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
+        if not os.path.exists(weights_path):
+            raise FileNotFoundError(f"❌ Weights not found at {weights_path}")
+
+        state_dict = load_file(weights_path)
+
+        missing, unexpected = model.load_state_dict(state_dict, strict=False)
+
+        print(f"Missing keys: {len(missing)}")
+        print(f"Unexpected keys: {len(unexpected)}")
+
+        # 🔍 Print details if anything is off
+        if len(missing) > 0:
+            print("⚠️ Missing keys:")
+            for k in missing:
+                print("  ", k)
+
+        if len(unexpected) > 0:
+            print("⚠️ Unexpected keys:")
+            for k in unexpected:
+                print("  ", k)
 
         # -----------------------------
-        # 4. Move to device if needed
+        # 4. Move to device
         # -----------------------------
-        if torch.cuda.device_count() <= 1:
-            model = model.to(self.device)
-
+        model = model.to(self.device)
         model.eval()
+
         print("✅ Model loaded successfully")
 
         return model
@@ -226,56 +228,53 @@ class Inference:
         return prob_dict
 
     def run_inference(self, dataset):
-        """FAST batched inference"""
-
-        from torch.utils.data import DataLoader
+        """Single-sample autoregressive inference (NO padding, correct for your model)"""
 
         results = []
-
-        loader = DataLoader(
-            dataset,
-            batch_size=self.cfg.test.batch_size,
-            shuffle=False,
-            num_workers=4,
-            pin_memory=True,
-            collate_fn=collate_fn   # 🔥 THIS FIXES IT
-        )
-
-        for batch in tqdm(loader, desc="Running batched inference"):
-            prompt_tokens, label_token, prev_token, mean_prev = batch
-
-            prompt_tokens = prompt_tokens.to(self.device)
-
-            outputs = self.generate_batch(
+        
+        for sample in tqdm(dataset, desc="Running single-sample inference"):
+            prompt_token, label_token, prev_token, mean_prev = sample
+            # check first 3 samples raw
+            
+            # -----------------------------
+            # Convert to list (important)
+            # -----------------------------
+            prompt_tokens = prompt_token.tolist()
+            #print(self.tokenizer.decode(prompt_token, add_special_tokens=False))
+            # -----------------------------
+            # Generate tokens
+            # -----------------------------
+            generated_tokens = self.generate_text(
                 prompt_tokens,
-                max_new_tokens=self.cfg.test.get('max_new_tokens', 50),
+                max_new_tokens=self.cfg.test.get('max_new_tokens', 20),
                 temperature=self.cfg.test.get('temperature', 0.0)
             )
+            
+            # -----------------------------
+            # Decode outputs
+            # -----------------------------
+            generated_text = self.tokenizer.decode(
+                generated_tokens,
+                skip_special_tokens=False
+            )
 
-            input_len = prompt_tokens.size(1)
-            batch_size = outputs.size(0)
+            result = {
+                "prompt": self.tokenizer.decode(prompt_token, add_special_tokens=False),
+                "generated_text": generated_text,
+                "label_text": (
+                    label_token.item()
+                    if self.cfg.data.num_bucket else 
+                    self.tokenizer.decode(label_token, add_special_tokens=False)
+                ),
+                "previous_text": self.tokenizer.decode(prev_token, add_special_tokens=False),
+                "mean_previous_value": mean_prev
+            }
+            #print(result['generated_text'], result['label_text']) 
+            # DEBUG (optional)
+            #print(result)
 
-            for i in range(batch_size):
-                generated_tokens = outputs[i][input_len:]
+            results.append(result)
 
-                generated_text = self.tokenizer.decode(
-                    generated_tokens,
-                    skip_special_tokens=False
-                )
-
-                result = {
-                    "prompt": self.tokenizer.decode(prompt_tokens[i], add_special_tokens=False),
-                    "generated_text": generated_text,
-                    "label_text": (
-                        label_token[i].item()
-                        if self.cfg.data.num_bucket else 
-                        self.tokenizer.decode(label_token[i], add_special_tokens=False)
-                    ),
-                    "previous_text": self.tokenizer.decode(prev_token[i], add_special_tokens=False),
-                    "mean_previous_value": mean_prev[i]
-                }
-
-                results.append(result)
 
         return results
 
@@ -335,32 +334,44 @@ class Inference:
         print(f"Results saved to {save_path}")
 
     def predict(self):
-        """예측 실행"""
+        """Run inference, optionally on a shard of the test set.
+
+        Configure via hydra overrides:
+          test.shard_idx=N test.num_shards=M
+        Each shard saves to results_shardN.json independently.
+        Run merge_shards.py after all shards finish to combine into results.json.
+        """
         print("Starting local inference...")
         torch.cuda.empty_cache()
-        
-        # 데이터셋 로드
-        _, _, test_prompt_dataset, _ = make_dataset(self.cfg, get_tokenizer(self.cfg), prompt_test=True)
 
-        if self.cfg.mode.debugging_mode:
-            test_prompt_dataset = Subset(test_prompt_dataset, random.sample(
-                range(len(test_prompt_dataset)), self.cfg.test.sample_size
-            ))
-            print(f"Using {len(test_prompt_dataset)} samples for debugging")
+        shard_idx  = int(self.cfg.test.get("shard_idx",  0))
+        num_shards = int(self.cfg.test.get("num_shards", 1))
 
-        # 추론 실행
+        _, _, test_prompt_dataset, _ = make_dataset(self.cfg, self.tokenizer, prompt_test=True)
+        total = len(test_prompt_dataset)
+
+        if num_shards > 1:
+            indices = list(range(shard_idx, total, num_shards))
+            test_prompt_dataset = Subset(test_prompt_dataset, indices)
+            out_path = f"/ssd-shared/julian_data/mimic/results_shard{shard_idx:03d}.json"
+            print(f"Shard {shard_idx}/{num_shards}: {len(test_prompt_dataset):,} / {total:,} samples → {out_path}")
+        else:
+            out_path = "/ssd-shared/julian_data/mimic/results.json"
+            print(f"Full dataset: {total:,} samples → {out_path}")
+
         if self.cfg.data.num_bucket:
             results = self.run_inference_num_bucket(test_prompt_dataset)
         else:
             results = self.run_inference(test_prompt_dataset)
-        
-        print(f"Generated {len(results)} results")
-        
-        # 후처리
+
+        with open(out_path, "w") as f:
+            json.dump(results, f, indent=2, cls=CustomEncoder)
+        print(f"Saved → {out_path}")
+
         post_processor = PostProcessor(self.cfg, self.tokenizer)
         save_path = post_processor.post_process(
-            results, 
+            results,
             self.cfg.data_name + "_" + self.cfg.data_path.split('/')[-2]
         )
-        
+
         return save_path

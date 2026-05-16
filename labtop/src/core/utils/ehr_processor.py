@@ -152,7 +152,7 @@ class EHRProcessor(EHRProcessorBase):
         self._log_memory_usage("After splitting train/valid/test")
         
         # Training datasets
-        for split in ['train', 'valid']:
+        for split in ['test']:
             # if there is no training data
             target_dir = self.dest_path / f"{split}_dataset_{self.cfg.max_seq_len}"
             if target_dir.exists():
@@ -162,9 +162,9 @@ class EHRProcessor(EHRProcessorBase):
             self._log_memory_usage(f"After making {split} training dataset")
         
         # Inference datasets
-        for split in ['valid', 'test']:
-            self._make_inference_dataset(split)
-            self._log_memory_usage(f"After making {split} inference dataset")
+        # for split in ['test']:
+        #     self._make_inference_dataset(split)
+        #     self._log_memory_usage(f"After making {split} inference dataset")
         
         if self.num_bucket_dict:
             self._save_representative_values()
@@ -1157,36 +1157,46 @@ class EHRProcessor(EHRProcessorBase):
                         time_tokens = [time]
             
             # 이벤트 텍스트 생성: [시간토큰들] + [tablename] + [itemname] + [value] + [valueuom]
-            event_text = time_tokens + [tablename, itemname]
-            #print("TIME TOKENS:", time_tokens)
-            # value 추가 (있는 경우)
+            #print(itemname)
+            # FULL event (history + label)
+            event_text_full = time_tokens + [tablename, itemname]
+
             current_value = None
             if values and i < len(values) and values[i] not in ('', 'nan', 'None', '_ _ _', '___'):
-                event_text.append(values[i])
+                event_text_full.append(values[i])
                 try:
                     current_value = float(values[i])
-                except (ValueError, TypeError):
+                except:
                     current_value = None
+
+            # QUERY event (NO VALUE)
+            event_text_query = time_tokens + [tablename, itemname]
             
             # valueuom 추가 (있는 경우)
             if valueuoms and i < len(valueuoms) and valueuoms[i] not in ('', 'nan', 'None', '_ _ _', '___'):
-                event_text.append(valueuoms[i])
+                event_text_full.append(valueuoms[i])
             
             if tablename in ['labevents', 'lab', 'observation_tables'] and itemname in ('_ _ _', '___'):
                 continue
-            event_toks, event_types = self._tokenize_event(event_text, split, prev_time, tablename)
-            if len(event_toks)==0:
+            event_toks_full, event_types = self._tokenize_event(event_text_full, split, prev_time, tablename)
+            event_toks_query, _ = self._tokenize_event(event_text_query, split, prev_time, tablename, add_eoe=False)
+
+            if len(event_toks_full) == 0 or len(event_toks_query) == 0:
                 continue
-                
+ 
             if tablename in ['labevents', 'lab', 'observation_tables']:
                 previous_value_tokens = item_recent_values.get(itemname, torch.tensor([]))
-                prompt_tokens, prompt_types = self._remove_same_time_events(event_toks, icu_tokens, icu_types)
-                length_fixed = len(base_tokens) + len(event_toks) if self.cfg.data.base_info else len(event_toks)
+                prompt_tokens, prompt_types = self._remove_same_time_events(event_toks_full, icu_tokens, icu_types)
+                length_fixed = len(base_tokens) + len(event_toks_full) if self.cfg.data.base_info else len(event_toks_full)
                 if length_fixed + len(prompt_tokens) > self.cfg.max_seq_len:
                     prompt_tokens, prompt_types = self._cut_prompt(length_fixed, prompt_tokens, prompt_types)
                 if len(prompt_tokens) > 0:
-                    final_prompt = torch.cat((base_tokens, prompt_tokens)) if self.cfg.data.base_info else prompt_tokens
-                    final_types = torch.cat((base_types, prompt_types)) if self.cfg.data.base_info else prompt_types
+                    if len(base_tokens) > 0:
+                        final_prompt = torch.cat((base_tokens, prompt_tokens, event_toks_query))
+                        final_types = torch.cat((base_types, prompt_types, torch.zeros_like(event_toks_query)))
+                    else:
+                        final_prompt = torch.cat((prompt_tokens, event_toks_query))
+                        final_types = torch.cat((prompt_types, torch.zeros_like(event_toks_query)))
                     
                     # lab_value에 실제 값 사용 (있는 경우)
                     lab_value = current_value #if current_value is not None else float(time.replace(' ', ''))
@@ -1196,13 +1206,13 @@ class EHRProcessor(EHRProcessorBase):
                         continue
                     results.append({
                         'prompt_tokens': final_prompt.to(torch.int32),
-                        'lab_tokens': event_toks.to(torch.int32),
+                        'lab_tokens': event_toks_full.to(torch.int32),
                         'lab_types': event_types.to(torch.int32),
                         'lab_value': lab_value,
                         'previous_value_tokens': previous_value_tokens.to(torch.int32),
                         'mean_previous_values': item_mean_prev_values.get(itemname, [np.nan, np.nan])[1]
                     })
-                
+
                 # 평균 값 업데이트
                 if current_value is not None:
                     if itemname not in item_mean_prev_values:
@@ -1211,18 +1221,18 @@ class EHRProcessor(EHRProcessorBase):
                         len_, mean_ = item_mean_prev_values[itemname]
                         new_mean = round((mean_ * len_ + current_value) / (len_ + 1), 2)
                         item_mean_prev_values[itemname] = (len_ + 1, new_mean)
-                    item_recent_values[itemname] = torch.tensor(self.tokenizer.encode(' '.join(event_text), add_special_tokens=False))
+                    item_recent_values[itemname] = torch.tensor(self.tokenizer.encode(' '.join(event_text_full), add_special_tokens=False))
                 else:
                     logger.warning(f"Skipping non-numeric lab value for {itemname}: {values[i] if values and i < len(values) else 'N/A'}")
                     
-            icu_tokens = torch.cat((icu_tokens, event_toks)).to(torch.int32)
+            icu_tokens = torch.cat((icu_tokens, event_toks_full)).to(torch.int32)
             icu_types = torch.cat((icu_types, event_types)).to(torch.int32)
             prev_time = int(float(time)) if self.cfg.data.timeoffset == 'abs' else None
         
         logger.debug(f"Generated {len(results)} inference results")
         return results
 
-    def _tokenize_event(self, event_text: List, split: str, prev_time: Optional[int], tablename: str = None) -> Tuple[torch.Tensor, torch.Tensor]:
+    def _tokenize_event(self, event_text: List, split: str, prev_time: Optional[int], tablename: str = None, add_eoe: bool = True) -> Tuple[torch.Tensor, torch.Tensor]:
         """Tokenize an event."""
         event_toks, event_types = [], []
         
@@ -1266,7 +1276,7 @@ class EHRProcessor(EHRProcessorBase):
                 type_t = 1 if (table_text in ['labevents', 'lab', 'observation_tables'] and j > time_token_count) else 0
                 event_types.extend([type_t] * len(toks))
         
-        if self.cfg.data.add_end_of_event:
+        if self.cfg.data.add_end_of_event and add_eoe:
             end_token = self.tokenizer.encode('|endofevent|', add_special_tokens=False)[0]
             event_toks.append(end_token)
             event_types.append(1 if table_text in ['labevents', 'lab', 'observation_tables'] else 0)
@@ -1527,10 +1537,22 @@ class HIRIDProcessor(EHRProcessor):
         icu.to_csv(self.data_path / 'icustays.csv', index=False)
         return icu
 
-    def _table_specific_processing(self, table: pd.DataFrame, table_name: str, table_info: Dict) -> pd.DataFrame:
-        if table_name == 'observation_tables':
-            # Handle specific processing
-            pass
+    def _table_specific_processing(self, table, table_name, table_info):
+
+        if table_name == "observation_tables":
+            
+            # Remove junk item names
+            table = table[~table[table_info['item_col']].isin(['___', '_ _ _'])]
+
+            # Drop missing values
+            if 'value' in table.columns:
+                table = table[table['value'].notna()]
+
+            # Keep numeric values only (optional but recommended)
+            if 'value' in table.columns:
+                table['value'] = pd.to_numeric(table['value'], errors='coerce')
+                table = table.dropna(subset=['value'])
+
         return table
 
 class EHRProcessorFactory:

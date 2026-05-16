@@ -1,0 +1,38 @@
+
+model:
+  hidden_dim: 512
+  n_heads: 8
+  n_layers: 12
+
+ts:
+  hidden_dim: 128
+  num_layers: 2
+  num_heads: 4
+
+  # keep simple first
+  use_rope: false
+  window_size: null
+
+max_seq_len: 2048
+
+train:
+  batch_size: 8
+  epochs: 15
+  lr: 1e-4
+  seed: 42
+  gradient_accumulation_steps: 1
+  warmup_ratio: 0.1
+  grad_clip: 1.0
+  mixed_precision: fp16
+
+exp:
+  name: labtop
+  data_name: mimiciv
+paths:
+  data_path: /ssd-shared/julian_data/mimic
+  save_dir: /ssd-shared/julian_output/labtop/trained_models/${exp.data_name}/Our_model/${train.batch_size}_lr${train.lr}_seed${train.seed}_${now:%Y%m%d_%H%M%S}
+  train_data: ${paths.data_path}/final_train_dataset
+  val_data: ${paths.data_path}/final_val_dataset
+  tokenizer: ${paths.data_path}/tokenizer_with_ts
+  stats: ${paths.data_path}/event_code_stats.json
+  code_map_path: ${paths.data_path}/event_code_stats.json
