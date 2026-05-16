@@ -263,15 +263,19 @@ class Inference:
                 "generated_text": generated_text,
                 "label_text": (
                     label_token.item()
-                    if self.cfg.data.num_bucket else 
+                    if self.cfg.data.num_bucket else
                     self.tokenizer.decode(label_token, add_special_tokens=False)
                 ),
                 "previous_text": self.tokenizer.decode(prev_token, add_special_tokens=False),
                 "mean_previous_value": mean_prev
             }
-            #print(result['generated_text'], result['label_text']) 
-            # DEBUG (optional)
-            #print(result)
+
+            if len(results) < 3:
+                print(f"\n--- Sample {len(results)} ---")
+                print(f"  prompt (tail): ...{result['prompt'][-300:]}")
+                print(f"  generated:     {result['generated_text']}")
+                print(f"  label:         {result['label_text']}")
+                print(f"  previous:      {result['previous_text']}")
 
             results.append(result)
 
@@ -350,13 +354,15 @@ class Inference:
         _, _, test_prompt_dataset, _ = make_dataset(self.cfg, self.tokenizer, prompt_test=True)
         total = len(test_prompt_dataset)
 
+        out_dir = self.cfg.data_path
+
         if num_shards > 1:
             indices = list(range(shard_idx, total, num_shards))
             test_prompt_dataset = Subset(test_prompt_dataset, indices)
-            out_path = f"/ssd-shared/julian_data/mimic/results_shard{shard_idx:03d}.json"
+            out_path = os.path.join(out_dir, f"results_shard{shard_idx:03d}.json")
             print(f"Shard {shard_idx}/{num_shards}: {len(test_prompt_dataset):,} / {total:,} samples → {out_path}")
         else:
-            out_path = "/ssd-shared/julian_data/mimic/results.json"
+            out_path = os.path.join(out_dir, "results.json")
             print(f"Full dataset: {total:,} samples → {out_path}")
 
         if self.cfg.data.num_bucket:

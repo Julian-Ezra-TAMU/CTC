@@ -3,23 +3,25 @@ Merge results_shard*.json files into a single results.json.
 Run this after all shard jobs have completed.
 
 Usage:
-    python scripts/merge_shards.py
-    python scripts/merge_shards.py --num_shards 8   # verify all 8 shards exist first
+    python scripts/merge_shards.py --dir /ssd-shared/julian_data/mimic/3.1/mimiciv_...
+    python scripts/merge_shards.py --dir /ssd-shared/julian_data/eicu/eicu_... --num_shards 8
 """
 import json
 import glob
 import os
 import argparse
 
-SHARD_DIR  = "/ssd-shared/julian_data/mimic"
-OUTPUT     = "/ssd-shared/julian_data/mimic/results.json"
-
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--dir", type=str, required=True,
+                        help="Directory containing results_shard*.json files (same as data_path)")
     parser.add_argument("--num_shards", type=int, default=None,
                         help="Expected number of shards (warns if any are missing)")
     args = parser.parse_args()
+
+    SHARD_DIR = args.dir
+    OUTPUT    = os.path.join(args.dir, "results.json")
 
     shard_files = sorted(glob.glob(os.path.join(SHARD_DIR, "results_shard*.json")))
 
