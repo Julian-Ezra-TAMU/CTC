@@ -125,12 +125,101 @@ LAB_MAP = {
 }
 VALID_LABS = set(LAB_MAP.keys())
 
+# =========================================================
+# eICU LAB MAP  (event type "lab", not "labevents")
+# =========================================================
+EICU_LAB_MAP = {
+    "bedside glucose":   ("bedside glucose",   "mg/dL"),
+    "potassium":         ("potassium",          "mmol/L"),
+    "sodium":            ("sodium",             "mmol/L"),
+    "glucose":           ("glucose",            "mg/dL"),
+    "hgb":               ("hgb",                "g/dL"),
+    "chloride":          ("chloride",           "mmol/L"),
+    "creatinine":        ("creatinine",         "mg/dL"),
+    "hct":               ("hct",                "%"),
+    "bun":               ("bun",                "mg/dL"),
+    "calcium":           ("calcium",            "mg/dL"),
+    "bicarbonate":       ("bicarbonate",        "mmol/L"),
+    "platelets x 1000":  ("platelets x 1000",   "K/mcL"),
+    "wbc x 1000":        ("wbc x 1000",         "K/mcL"),
+    "rbc":               ("rbc",                "M/mcL"),
+    "mcv":               ("mcv",                "fL"),
+    "mchc":              ("mchc",               "g/dL"),
+    "mch":               ("mch",                "pg"),
+    "rdw":               ("rdw",                "%"),
+    "anion gap":         ("anion gap",          ""),
+    "magnesium":         ("magnesium",          "mg/dL"),
+    "mpv":               ("mpv",                "fL"),
+    "pao2":              ("pao2",               "mm Hg"),
+    "paco2":             ("paco2",              "mm Hg"),
+    "ph":                ("ph",                 ""),
+    "monos":             ("monos",              "%"),
+    "lymphocytes":       ("lymphocytes",        "%"),
+    "hco3":              ("hco3",               "mmol/L"),
+    "phosphate":         ("phosphate",          "mg/dL"),
+    "polys":             ("polys",              "%"),
+    "fio2":              ("fio2",               "%"),
+    "albumin":           ("albumin",            "g/dL"),
+    "base excess":       ("base excess",        "mEq/L"),
+    "o2 sat":            ("o2 sat",             "%"),
+    "ast":               ("ast",                "Units/L"),
+    "total protein":     ("total protein",      "g/dL"),
+    "alt":               ("alt",                "Units/L"),
+    "alkaline phos.":    ("alkaline phos.",     "Units/L"),
+    "total bilirubin":   ("total bilirubin",    "mg/dL"),
+    "pt - inr":          ("pt - inr",           "ratio"),
+    "eos":               ("eos",                "%"),
+    "basos":             ("basos",              "%"),
+}
+
+# =========================================================
+# DATASET CONFIGS
+# =========================================================
+_MIMIC_BASE = (
+    "/ssd-shared/julian_data/mimic/3.1/"
+    "mimiciv_labevents_emar_inputevents_procedureevents_"
+    "microbiologyevents_outputevents_numeric_datetime"
+)
+_EICU_BASE = (
+    "/ssd-shared/julian_data/eicu/"
+    "eicu_lab_medication_infusionDrug_treatment_intakeOutput_"
+    "microLab_numeric_datetime"
+)
+
+DATASET_CONFIGS = {
+    "mimic": {
+        "train_src":      _MIMIC_BASE + "/train_dataset_4096",
+        "val_src":        _MIMIC_BASE + "/valid_dataset_4096",
+        "test_src":       _MIMIC_BASE + "/test_prompt_dataset_4096",
+        "tokenizer":      "/ssd-shared/julian_data/mimic/tokenizer_with_ts",
+        "out_dir":        "/ssd-shared/julian_data/mimic/updated",
+        "lab_event_type": "labevents",
+        "lab_map":        LAB_MAP,
+        "lab_aliases":    {},
+    },
+    "eicu": {
+        "train_src":      _EICU_BASE + "/train_dataset_4096",
+        "val_src":        _EICU_BASE + "/valid_dataset_4096",
+        "test_src":       _EICU_BASE + "/test_prompt_dataset_4096",
+        "tokenizer":      "/ssd-shared/julian_data/eicu/tokenizer_with_ts",
+        "out_dir":        "/ssd-shared/julian_data/eicu/updated",
+        "lab_event_type": "lab",
+        "lab_map":        EICU_LAB_MAP,
+        "lab_aliases":    {"lymphs": "lymphocytes"},
+    },
+}
+
+# Active globals — overwritten in main() based on --data
+LAB_EVENT_TYPE = "labevents"
+_LAB_ALIASES: dict = {}
+
 
 def match_lab(raw_name: str):
     """Exact match of a parsed lab event name against LAB_MAP.
     Returns (canon_name, unit) or (None, None).
     """
     name = raw_name.lower().strip()
+    name = _LAB_ALIASES.get(name, name)
     if name in VALID_LABS:
         return LAB_MAP[name]
     return None, None
@@ -148,9 +237,12 @@ SPACE_RE = re.compile(r"\s+")
 
 def normalize_name(name: str) -> str:
     name = name.lower().strip()
-    name = PAREN_RE.sub("", name)
-    name = SPACE_RE.sub(" ", name)
-    return name.strip()
+    if LAB_EVENT_TYPE == "lab":  # eICU: extra cleanup
+        if name.startswith("-"):
+            name = name[1:].strip()
+        name = PAREN_RE.sub("", name)
+        name = name.replace("lymphs", "lymphocytes")
+    return SPACE_RE.sub(" ", name).strip()
 
 
 def extract_header_and_body(text: str):
@@ -290,12 +382,12 @@ def compute_stats(train_src_path: str, tokenizer) -> list:
                 continue
             etype = rest[0].lower()
 
-            if etype == "labevents":
+            if etype == LAB_EVENT_TYPE:
                 raw_name, raw_value = parse_lab_event(rest)
                 canon_name, _ = match_lab(raw_name)
                 if canon_name is None:
                     continue
-                key = ("labevents", canon_name)
+                key = (LAB_EVENT_TYPE, canon_name)
                 event_counts[key] += 1
                 if raw_value is not None:
                     lab_values[canon_name].append(raw_value)
@@ -341,7 +433,7 @@ def compute_stats(train_src_path: str, tokenizer) -> list:
 
     # lab events (continuous) — iterate in LAB_MAP order for stable code_ids
     for name in LAB_MAP:
-        key = ("labevents", name)
+        key = (LAB_EVENT_TYPE, name)
         if key not in event_counts:
             continue
         count = event_counts[key]
@@ -356,7 +448,7 @@ def compute_stats(train_src_path: str, tokenizer) -> list:
         mu  = float(np.mean(clipped))
         std = float(np.std(clipped))
         entries.append({
-            "event_type": "labevents",
+            "event_type": LAB_EVENT_TYPE,
             "code_name":  name,
             "code_id":    code_id,
             "mean":       mu,
@@ -368,7 +460,7 @@ def compute_stats(train_src_path: str, tokenizer) -> list:
 
     # all other event types (categorical / binary)
     for (etype, name), count in sorted(event_counts.items()):
-        if etype in ("static", "labevents"):
+        if etype in ("static", LAB_EVENT_TYPE):
             continue
         entries.append({
             "event_type": etype,
@@ -381,7 +473,7 @@ def compute_stats(train_src_path: str, tokenizer) -> list:
         code_id += 1
 
     print(f"[Pass 1] {code_id} unique event codes found")
-    lab_n = sum(1 for e in entries if e["event_type"] == "labevents")
+    lab_n = sum(1 for e in entries if e["event_type"] == LAB_EVENT_TYPE)
     print(f"[Pass 1]   {lab_n} lab codes")
     return entries
 
@@ -396,7 +488,7 @@ def build_code_map(stats: list):
     for entry in stats:
         key = (entry["event_type"], entry["code_name"])
         code_map[key] = entry
-        if entry["event_type"] == "labevents":
+        if entry["event_type"] == LAB_EVENT_TYPE:
             lab_name_map[entry["code_name"]] = entry
             lab_name_map[normalize_name(entry["code_name"])] = entry
     return code_map, lab_name_map
@@ -500,12 +592,12 @@ def _process_sequence(tokens_ids, tokenizer, code_map, lab_name_map):
             continue
         etype = rest[0].lower()
 
-        if etype == "labevents":
+        if etype == LAB_EVENT_TYPE:
             raw_name, raw_value = parse_lab_event(rest)
             canon_name, _ = match_lab(raw_name)
             if canon_name is None or raw_value is None:
                 continue
-            entry = code_map.get(("labevents", canon_name))
+            entry = code_map.get((LAB_EVENT_TYPE, canon_name))
             if entry is None:
                 continue
 
@@ -573,12 +665,12 @@ def _process_test_example(example):
             continue
         etype = rest[0].lower()
 
-        if etype == "labevents":
+        if etype == LAB_EVENT_TYPE:
             raw_name, raw = parse_lab_event(rest)
             canon_name, _ = match_lab(raw_name)
             if canon_name is None or raw is None:
                 continue
-            entry = _code_map.get(("labevents", canon_name))
+            entry = _code_map.get((LAB_EVENT_TYPE, canon_name))
             if entry is None:
                 continue
             codes.append(entry["code_id"])
@@ -604,7 +696,7 @@ def _process_test_example(example):
     canon_name, _ = match_lab(raw_name)
     if canon_name is None or raw_value is None:
         return None
-    entry = _code_map.get(("labevents", canon_name))
+    entry = _code_map.get((LAB_EVENT_TYPE, canon_name))
     if entry is None:
         return None
 
@@ -718,8 +810,13 @@ def _check_inputs():
 
 def main():
     global _tokenizer, _code_map, _lab_name_map
+    global LAB_MAP, VALID_LABS, LAB_EVENT_TYPE, _LAB_ALIASES
+    global TRAIN_SRC, VAL_SRC, TEST_SRC, TOKENIZER_PATH, OUT_DIR
+    global STATS_PATH, TRAIN_OUT, VAL_OUT, TEST_OUT
 
     parser = argparse.ArgumentParser()
+    parser.add_argument("--data",     choices=["mimic", "eicu"], default="mimic",
+                        help="Which dataset to process (default: mimic)")
     parser.add_argument("--train",    action="store_true", help="Generate train_hf only")
     parser.add_argument("--val",      action="store_true", help="Generate val_hf only")
     parser.add_argument("--test",     action="store_true", help="Generate test_hf only")
@@ -728,6 +825,23 @@ def main():
                         help="Skip Pass 1 — reuse existing stats file (must already exist)")
     args = parser.parse_args()
     run_all = not (args.train or args.val or args.test or args.stats)
+
+    # ---- Apply dataset config ----
+    cfg = DATASET_CONFIGS[args.data]
+    TRAIN_SRC       = cfg["train_src"]
+    VAL_SRC         = cfg["val_src"]
+    TEST_SRC        = cfg["test_src"]
+    TOKENIZER_PATH  = cfg["tokenizer"]
+    OUT_DIR         = cfg["out_dir"]
+    LAB_EVENT_TYPE  = cfg["lab_event_type"]
+    LAB_MAP         = cfg["lab_map"]
+    VALID_LABS      = set(LAB_MAP.keys())
+    _LAB_ALIASES    = cfg["lab_aliases"]
+    STATS_PATH      = OUT_DIR + "/event_code_stats.json"
+    TRAIN_OUT       = OUT_DIR + "/train_hf"
+    VAL_OUT         = OUT_DIR + "/val_hf"
+    TEST_OUT        = OUT_DIR + "/test_hf"
+    print(f"Dataset: {args.data}  |  lab_event_type: {LAB_EVENT_TYPE}  |  {len(LAB_MAP)} labs")
 
     os.makedirs(OUT_DIR, exist_ok=True)
 

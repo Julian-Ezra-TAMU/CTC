@@ -77,8 +77,9 @@ python scripts/evaluate.py \
 # python scripts/ts_thresh_train.py && \
 # python scripts/compare_models.py
 # ==============================
-# UNIFIED DATASET GENERATION (future)
+# DATASET GENERATION
 # ==============================
-# python scripts/make_hf_datasets.py                      # all three splits + fresh stats
-#python scripts/make_hf_datasets.py --no-stats           # all three, reuse existing stats
-# python scripts/make_hf_datasets.py --stats              # stats only
+# python scripts/make_hf_datasets.py --data mimic         # MIMIC: all three splits + fresh stats
+# python scripts/make_hf_datasets.py --data eicu          # eICU:  all three splits + fresh stats
+# python scripts/make_hf_datasets.py --data eicu --stats  # eICU:  stats only
+# python scripts/make_hf_datasets.py --data eicu --no-stats --train  # reuse stats, train only
