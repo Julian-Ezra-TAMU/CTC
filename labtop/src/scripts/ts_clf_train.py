@@ -26,6 +26,7 @@ from core.models.ts_model import TSClassifierModel
 import argparse
 _parser = argparse.ArgumentParser()
 _parser.add_argument("--data", choices=["mimic", "eicu"], default="mimic")
+_parser.add_argument("--seed", type=int, default=42)
 _args, _ = _parser.parse_known_args()
 
 _DATASET_DIRS = {
@@ -48,6 +49,7 @@ BATCH_SIZE  = 256
 LR          = 3e-4
 EPOCHS      = 15
 GRAD_CLIP   = 1.0
+SEED        = _args.seed
 DEVICE      = "cuda"
 
 
@@ -73,9 +75,12 @@ def run_model(m, b):
 # ============================================================
 def main():
     ts       = datetime.now().strftime("%Y%m%d_%H%M%S")
+    torch.manual_seed(SEED)
+    np.random.seed(SEED)
+
     save_dir = os.path.join(
         SAVE_BASE,
-        f"clf_dim{TOKEN_DIM}_h{N_HEADS}_l{N_LAYERS}_lr{LR}_bs{BATCH_SIZE}_{ts}"
+        f"clf_dim{TOKEN_DIM}_h{N_HEADS}_l{N_LAYERS}_lr{LR}_bs{BATCH_SIZE}_seed{SEED}_{ts}"
     )
     os.makedirs(save_dir, exist_ok=True)
     print(f"save dir: {save_dir}")
@@ -120,10 +125,12 @@ def main():
         optimizer, num_warmup_steps=warmup_steps, num_training_steps=total_steps
     )
 
-    wandb.init(project="labtop-ts", name=os.path.basename(save_dir), config={
+    wandb.init(project="labtop-ts",
+               name=f"{_args.data}_{os.path.basename(save_dir)}",
+               config={
         "token_dim": TOKEN_DIM, "n_heads": N_HEADS, "n_layers": N_LAYERS,
         "n_classes": N_CLASSES, "batch_size": BATCH_SIZE, "lr": LR, "epochs": EPOCHS,
-        "task": "classification", "loss": "cross_entropy",
+        "seed": SEED, "task": "classification", "loss": "cross_entropy",
     })
 
     best_val_acc = 0.0

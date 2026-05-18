@@ -1,5 +1,5 @@
 
-export CUDA_VISIBLE_DEVICES=0
+export CUDA_VISIBLE_DEVICES=2
 
 # ── LabTOP sharded inference ──────────────────────────────────────────
 # Decide NUM_SHARDS upfront (e.g. 8). Submit one job per shard_idx.
@@ -91,4 +91,4 @@ export CUDA_VISIBLE_DEVICES=0
 # ==============================
 # CLASSIFICATION TRAINING
 # ==============================
-python scripts/ts_clf_train.py --data eicu
+python scripts/ts_clf_train.py --data eicu --seed 42
