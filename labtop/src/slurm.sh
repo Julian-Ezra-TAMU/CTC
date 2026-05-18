@@ -16,12 +16,12 @@ export CUDA_VISIBLE_DEVICES=0
 #     test.num_shards=8
 
 # ── eICU evaluation ───────────────────────────────────────────────────
-python scripts/evaluate.py \
-    data=eicu \
-    test.model_path=/ssd-shared/julian_output/labtop/trained_models/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime_4096_seed0_head8_layer12_dim512_20260330_134935 \
-    data_path=/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime \
-    test.shard_idx=0 \
-    test.num_shards=8
+# python scripts/evaluate.py \
+#     data=eicu \
+#     test.model_path=/ssd-shared/julian_output/labtop/trained_models/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime_4096_seed0_head8_layer12_dim512_20260330_134935 \
+#     data_path=/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime \
+#     test.shard_idx=0 \
+#     test.num_shards=8
 
 # ── Our model evaluation ──────────────────────────────────────────────
 # python scripts/ts_direct_clf.py && \
@@ -79,7 +79,16 @@ python scripts/evaluate.py \
 # ==============================
 # DATASET GENERATION
 # ==============================
-# python scripts/make_hf_datasets.py --data mimic         # MIMIC: all three splits + fresh stats
-# python scripts/make_hf_datasets.py --data eicu          # eICU:  all three splits + fresh stats
-# python scripts/make_hf_datasets.py --data eicu --stats  # eICU:  stats only
+# python scripts/make_hf_datasets.py --data eicu         # MIMIC: all three splits + fresh stats
+#python scripts/make_hf_datasets.py --data eicu --no-stats         # eICU:  all three splits + fresh stats
+#python scripts/make_hf_datasets.py --data eicu --stats  # eICU:  stats only
 # python scripts/make_hf_datasets.py --data eicu --no-stats --train  # reuse stats, train only
+
+
+# python scripts/make_ts_dataset.py --data eicu
+# python scripts/make_ts_dataset.py --data mimic   # unchanged behaviour
+
+# ==============================
+# CLASSIFICATION TRAINING
+# ==============================
+python scripts/ts_clf_train.py --data eicu

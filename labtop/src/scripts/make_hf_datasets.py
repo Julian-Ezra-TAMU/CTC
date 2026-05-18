@@ -158,7 +158,6 @@ EICU_LAB_MAP = {
     "hco3":              ("hco3",               "mmol/L"),
     "phosphate":         ("phosphate",          "mg/dL"),
     "polys":             ("polys",              "%"),
-    "fio2":              ("fio2",               "%"),
     "albumin":           ("albumin",            "g/dL"),
     "base excess":       ("base excess",        "mEq/L"),
     "o2 sat":            ("o2 sat",             "%"),
@@ -218,7 +217,7 @@ def match_lab(raw_name: str):
     """Exact match of a parsed lab event name against LAB_MAP.
     Returns (canon_name, unit) or (None, None).
     """
-    name = raw_name.lower().strip()
+    name = normalize_name(raw_name)
     name = _LAB_ALIASES.get(name, name)
     if name in VALID_LABS:
         return LAB_MAP[name]
@@ -237,9 +236,11 @@ SPACE_RE = re.compile(r"\s+")
 
 def normalize_name(name: str) -> str:
     name = name.lower().strip()
-    if LAB_EVENT_TYPE == "lab":  # eICU: extra cleanup
+    if LAB_EVENT_TYPE == "lab":  # eICU cleanup
         if name.startswith("-"):
             name = name[1:].strip()
+        if name.endswith(" -"):
+            name = name[:-2].strip()
         name = PAREN_RE.sub("", name)
         name = name.replace("lymphs", "lymphocytes")
     return SPACE_RE.sub(" ", name).strip()

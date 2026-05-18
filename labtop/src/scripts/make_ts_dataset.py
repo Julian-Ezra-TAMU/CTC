@@ -8,30 +8,25 @@ import math
 import argparse
 from datasets import load_from_disk
 
-_BASE      = "/ssd-shared/julian_data/mimic"
-_UPDATED   = "/ssd-shared/julian_data/mimic/updated"
+DATASET_DIRS = {
+    "mimic": "/ssd-shared/julian_data/mimic/updated",
+    "eicu":  "/ssd-shared/julian_data/eicu/updated",
+}
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--updated",   action="store_true", help="Use updated/ paths")
+parser.add_argument("--data",      choices=["mimic", "eicu"], default="mimic",
+                    help="Which dataset to process")
 parser.add_argument("--test-only", action="store_true", help="Process test split only")
 _args, _ = parser.parse_known_args()
 
-if _args.updated:
-    TRAIN_PATH   = f"{_UPDATED}/train_hf"
-    VAL_PATH     = f"{_UPDATED}/val_hf"
-    TEST_PATH    = f"{_UPDATED}/test_hf"
-    OUTPUT_TRAIN = f"{_UPDATED}/ts_train_dataset"
-    OUTPUT_VAL   = f"{_UPDATED}/ts_val_dataset"
-    OUTPUT_TEST  = f"{_UPDATED}/ts_test_dataset"
-    STATS_PATH   = f"{_UPDATED}/event_code_stats.json"
-else:
-    TRAIN_PATH   = f"{_BASE}/train_hf"
-    VAL_PATH     = f"{_BASE}/val_hf"
-    TEST_PATH    = f"{_BASE}/test_hf"
-    OUTPUT_TRAIN = f"{_BASE}/ts_train_dataset"
-    OUTPUT_VAL   = f"{_BASE}/ts_val_dataset"
-    OUTPUT_TEST  = f"{_BASE}/ts_test_dataset"
-    STATS_PATH   = f"{_BASE}/event_code_stats.json"
+_DIR = DATASET_DIRS[_args.data]
+TRAIN_PATH   = f"{_DIR}/train_hf"
+VAL_PATH     = f"{_DIR}/val_hf"
+TEST_PATH    = f"{_DIR}/test_hf"
+OUTPUT_TRAIN = f"{_DIR}/ts_train_dataset"
+OUTPUT_VAL   = f"{_DIR}/ts_val_dataset"
+OUTPUT_TEST  = f"{_DIR}/ts_test_dataset"
+STATS_PATH   = f"{_DIR}/event_code_stats.json"
 
 with open(STATS_PATH) as _f:
     _stats = json.load(_f)

@@ -1,7 +1,7 @@
 import json
 import torch
 from torch.nn.utils.rnn import pad_sequence
-from core.data.reference_ranges import lookup
+from core.data.reference_ranges import lookup, lookup_eicu
 
 
 class TSCollator:
@@ -18,7 +18,13 @@ class TSCollator:
         self.thresholds = {}
         for s in stats:
             cid = s["code_id"]
-            rng = lookup(s.get("code_name", "")) if s.get("event_type") == "labevents" else None
+            etype = s.get("event_type")
+            if etype == "labevents":
+                rng = lookup(s.get("code_name", ""))
+            elif etype == "lab":
+                rng = lookup_eicu(s.get("code_name", ""))
+            else:
+                rng = None
             if rng is not None:
                 self.thresholds[cid] = rng
                 matched += 1

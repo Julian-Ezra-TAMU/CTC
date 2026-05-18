@@ -101,9 +101,102 @@ CODE_ID_RANGES = {
 }
 
 
+EICU_REFERENCE_RANGES = {
+    "bedside glucose":  {"male": (70.0,   125.0), "female": (70.0,   125.0)},  # mg/dL
+    "glucose":          {"male": (70.0,   125.0), "female": (70.0,   125.0)},  # mg/dL
+    "sodium":           {"male": (135.0,  145.0), "female": (135.0,  145.0)},  # mmol/L
+    "potassium":        {"male": (3.5,    5.2),   "female": (3.5,    5.2)},    # mmol/L
+    "chloride":         {"male": (98.0,   106.0), "female": (98.0,   106.0)},  # mmol/L
+    "creatinine":       {"male": (0.74,   1.35),  "female": (0.59,   1.04)},   # mg/dL
+    "bun":              {"male": (8.0,    24.0),  "female": (6.0,    21.0)},   # mg/dL
+    "calcium":          {"male": (8.5,    10.5),  "female": (8.5,    10.5)},   # mg/dL
+    "bicarbonate":      {"male": (22.0,   29.0),  "female": (22.0,   29.0)},   # mmol/L
+    "hco3":             {"male": (22.0,   29.0),  "female": (22.0,   29.0)},   # mmol/L
+    "anion gap":        {"male": (6.0,    12.0),  "female": (6.0,    12.0)},   # mEq/L
+    "magnesium":        {"male": (1.7,    2.2),   "female": (1.7,    2.2)},    # mg/dL
+    "phosphate":        {"male": (2.5,    4.5),   "female": (2.5,    4.5)},    # mg/dL
+    "albumin":          {"male": (3.5,    5.0),   "female": (3.5,    5.0)},    # g/dL
+    "total protein":    {"male": (6.0,    8.3),   "female": (6.0,    8.3)},    # g/dL
+    "hgb":              {"male": (14.0,   17.5),  "female": (12.3,   15.3)},   # g/dL
+    "hct":              {"male": (40.7,   50.3),  "female": (36.1,   44.3)},   # %
+    "rbc":              {"male": (4.7,    6.1),   "female": (4.2,    5.4)},    # M/mcL
+    "mcv":              {"male": (80.0,   100.0), "female": (80.0,   100.0)},  # fL
+    "mchc":             {"male": (32.0,   36.0),  "female": (32.0,   36.0)},   # g/dL
+    "mch":              {"male": (27.0,   33.0),  "female": (27.0,   33.0)},   # pg
+    "rdw":              {"male": (11.8,   14.5),  "female": (12.2,   16.1)},   # %
+    "wbc x 1000":       {"male": (5.0,    10.0),  "female": (4.5,    11.0)},   # K/mcL
+    "platelets x 1000": {"male": (150.0,  450.0), "female": (150.0,  450.0)},  # K/mcL
+    "mpv":              {"male": (7.5,    11.5),  "female": (7.5,    11.5)},   # fL
+    "ph":               {"male": (7.35,   7.45),  "female": (7.35,   7.45)},
+    "pao2":             {"male": (75.0,   100.0), "female": (75.0,   100.0)},  # mm Hg
+    "paco2":            {"male": (35.0,   45.0),  "female": (35.0,   45.0)},   # mm Hg
+    "base excess":      {"male": (-2.0,   2.0),   "female": (-2.0,   2.0)},    # mEq/L
+    "o2 sat":           {"male": (95.0,   100.0), "female": (95.0,   100.0)},  # %
+    "ast":              {"male": (8.0,    48.0),  "female": (8.0,    43.0)},   # U/L
+    "alt":              {"male": (7.0,    55.0),  "female": (7.0,    45.0)},   # U/L
+    "alkaline phos.":   {"male": (40.0,   129.0), "female": (35.0,   104.0)},  # U/L
+    "total bilirubin":  {"male": (0.1,    1.2),   "female": (0.1,    1.2)},    # mg/dL
+    "pt - inr":         {"male": (0.8,    1.2),   "female": (0.8,    1.2)},    # ratio
+    "lymphocytes":      {"male": (20.0,   40.0),  "female": (20.0,   40.0)},   # %
+    "monos":            {"male": (2.0,    8.0),   "female": (2.0,    8.0)},    # %
+    "polys":            {"male": (40.0,   70.0),  "female": (40.0,   70.0)},   # %
+    "eos":              {"male": (1.0,    4.0),   "female": (1.0,    4.0)},    # %
+    "basos":            {"male": (0.0,    1.0),   "female": (0.0,    1.0)},    # %
+}
+
+
+EICU_CODE_ID_RANGES = {
+    9:  EICU_REFERENCE_RANGES["bedside glucose"],
+    10: EICU_REFERENCE_RANGES["potassium"],
+    11: EICU_REFERENCE_RANGES["sodium"],
+    12: EICU_REFERENCE_RANGES["glucose"],
+    13: EICU_REFERENCE_RANGES["hgb"],
+    14: EICU_REFERENCE_RANGES["chloride"],
+    15: EICU_REFERENCE_RANGES["creatinine"],
+    16: EICU_REFERENCE_RANGES["hct"],
+    17: EICU_REFERENCE_RANGES["bun"],
+    18: EICU_REFERENCE_RANGES["calcium"],
+    19: EICU_REFERENCE_RANGES["bicarbonate"],
+    20: EICU_REFERENCE_RANGES["platelets x 1000"],
+    21: EICU_REFERENCE_RANGES["wbc x 1000"],
+    22: EICU_REFERENCE_RANGES["rbc"],
+    23: EICU_REFERENCE_RANGES["mcv"],
+    24: EICU_REFERENCE_RANGES["mchc"],
+    25: EICU_REFERENCE_RANGES["mch"],
+    26: EICU_REFERENCE_RANGES["rdw"],
+    27: EICU_REFERENCE_RANGES["anion gap"],
+    28: EICU_REFERENCE_RANGES["magnesium"],
+    29: EICU_REFERENCE_RANGES["mpv"],
+    30: EICU_REFERENCE_RANGES["pao2"],
+    31: EICU_REFERENCE_RANGES["paco2"],
+    32: EICU_REFERENCE_RANGES["ph"],
+    33: EICU_REFERENCE_RANGES["monos"],
+    34: EICU_REFERENCE_RANGES["lymphocytes"],
+    35: EICU_REFERENCE_RANGES["hco3"],
+    36: EICU_REFERENCE_RANGES["phosphate"],
+    37: EICU_REFERENCE_RANGES["polys"],
+    39: EICU_REFERENCE_RANGES["albumin"],
+    40: EICU_REFERENCE_RANGES["base excess"],
+    41: EICU_REFERENCE_RANGES["o2 sat"],
+    42: EICU_REFERENCE_RANGES["ast"],
+    43: EICU_REFERENCE_RANGES["total protein"],
+    44: EICU_REFERENCE_RANGES["alt"],
+    45: EICU_REFERENCE_RANGES["alkaline phos."],
+    46: EICU_REFERENCE_RANGES["total bilirubin"],
+    47: EICU_REFERENCE_RANGES["pt - inr"],
+    48: EICU_REFERENCE_RANGES["eos"],
+    49: EICU_REFERENCE_RANGES["basos"],
+}
+
+
 def lookup_by_id(code_id: int):
     """Return {"male": (low, high), "female": (low, high)} for a code_id, or None."""
     return CODE_ID_RANGES.get(code_id)
+
+
+def lookup_eicu_by_id(code_id: int):
+    """Return {"male": (low, high), "female": (low, high)} for an eICU code_id, or None."""
+    return EICU_CODE_ID_RANGES.get(code_id)
 
 
 def _normalize(name: str) -> str:
@@ -115,10 +208,15 @@ def _normalize(name: str) -> str:
 
 
 def lookup(code_name: str):
-    """Return {"male": (low, high), "female": (low, high)} or None if not found."""
+    """Longest-substring lookup in REFERENCE_RANGES (MIMIC)."""
     norm = _normalize(code_name)
     best, best_len = None, 0
     for key, val in REFERENCE_RANGES.items():
         if key in norm and len(key) > best_len:
             best, best_len = val, len(key)
     return best
+
+
+def lookup_eicu(code_name: str):
+    """Exact lookup in EICU_REFERENCE_RANGES."""
+    return EICU_REFERENCE_RANGES.get(code_name.lower().strip())

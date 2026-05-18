@@ -119,16 +119,8 @@ class TSRegressorModel(nn.Module):
 
 class TSClassifierModel(nn.Module):
     """
-    Same causal TS encoder as TSRegressorModel, but with a CORAL ordinal head
-    for 3-class severity classification (low / normal / high).
-
-    Output: (B, n_classes-1) logits — one per cumulative binary task.
-    Prediction: (sigmoid(logits) > 0.5).sum(-1)  →  0, 1, or 2.
-    Loss: binary_cross_entropy_with_logits over the K-1 ordinal targets.
-
-    Per-lab bias: a learned offset per code_id lets each lab maintain its own
-    class prior (e.g. hemoglobin is typically low in ICU), while the shared
-    head provides the context-driven adjustment on top.
+    Causal TS encoder with a 3-class (low / normal / high) classification head.
+    Output: (B, n_classes) logits. Loss: cross-entropy.
     """
 
     def __init__(self, num_codes, token_dim, n_heads, n_layers, n_classes=3, window_size=None):
@@ -140,19 +132,13 @@ class TSClassifierModel(nn.Module):
         self.blocks = nn.ModuleList([
             CausalTSBlock(token_dim, n_heads, window_size=window_size) for _ in range(n_layers)
         ])
-        self.ln_f      = nn.LayerNorm(token_dim)
-        self.n_classes = n_classes
+        self.ln_f = nn.LayerNorm(token_dim)
 
-        # CORAL head: K-1 binary classifiers sharing the same hidden layer
         self.head = nn.Sequential(
             nn.Linear(token_dim, token_dim // 2),
             nn.GELU(),
-            nn.Linear(token_dim // 2, n_classes - 1),
+            nn.Linear(token_dim // 2, n_classes),
         )
-
-        # Per-lab bias: initialised to zero, quickly learns each lab's class prior
-        self.lab_bias = nn.Embedding(num_codes, n_classes - 1)
-        nn.init.zeros_(self.lab_bias.weight)
 
     def forward(self, code, numeric_value, time_delta_days, numeric_value_mask,
                 static_mask, time_values, ts_attn_mask, query_idx, target_code=None):
@@ -174,7 +160,4 @@ class TSClassifierModel(nn.Module):
         B = x.size(0)
         query_out = x[torch.arange(B, device=x.device), query_idx]
 
-        logits = self.head(query_out)  # (B, n_classes-1)
-        if target_code is not None:
-            logits = logits + self.lab_bias(target_code)
-        return logits
+        return self.head(query_out)  # (B, n_classes)

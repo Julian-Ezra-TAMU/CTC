@@ -14,8 +14,8 @@ from tqdm import tqdm
 from datetime import datetime
 from transformers import get_cosine_schedule_with_warmup
 import wandb
-from collections import defaultdict
-from sklearn.metrics import f1_score, accuracy_score
+from collections import defaultdict  # used in by_code aggregation
+from sklearn.metrics import f1_score, accuracy_score, roc_auc_score
 
 from core.data.ts_collate import TSCollator
 from core.models.ts_model import TSClassifierModel
@@ -23,11 +23,22 @@ from core.models.ts_model import TSClassifierModel
 # ============================================================
 # CONFIG
 # ============================================================
-TRAIN_DATA  = "/ssd-shared/julian_data/mimic/ts_train_dataset"
-VAL_DATA    = "/ssd-shared/julian_data/mimic/ts_val_dataset"
-TEST_DATA   = "/ssd-shared/julian_data/mimic/ts_test_dataset"
-STATS_PATH  = "/ssd-shared/julian_data/mimic/event_code_stats.json"
-SAVE_BASE   = "/ssd-shared/julian_output/labtop/ts_classifier"
+import argparse
+_parser = argparse.ArgumentParser()
+_parser.add_argument("--data", choices=["mimic", "eicu"], default="mimic")
+_args, _ = _parser.parse_known_args()
+
+_DATASET_DIRS = {
+    "mimic": "/ssd-shared/julian_data/mimic/updated",
+    "eicu":  "/ssd-shared/julian_data/eicu/updated",
+}
+_DIR = _DATASET_DIRS[_args.data]
+
+TRAIN_DATA  = f"{_DIR}/ts_train_dataset"
+VAL_DATA    = f"{_DIR}/ts_val_dataset"
+TEST_DATA   = f"{_DIR}/ts_test_dataset"
+STATS_PATH  = f"{_DIR}/event_code_stats.json"
+SAVE_BASE   = f"/ssd-shared/julian_output/labtop/ts_classifier/{_args.data}"
 
 TOKEN_DIM   = 256
 N_HEADS     = 2
@@ -43,21 +54,6 @@ DEVICE      = "cuda"
 # ============================================================
 # HELPERS
 # ============================================================
-
-def ordinal_loss(logits, labels, target_codes, per_code_pw):
-    """CORAL loss with per-code pos_weight to fix per-lab class collapse."""
-    k = logits.size(-1)
-    targets = torch.stack([(labels > j).float() for j in range(k)], dim=1)
-    pw = per_code_pw[target_codes]  # [batch, k]
-    # Manual numerically-stable BCE to support per-sample pos_weight
-    loss = -(pw * targets * F.logsigmoid(logits) + (1 - targets) * F.logsigmoid(-logits))
-    return loss.mean()
-
-
-def predict_class(logits):
-    """Convert CORAL logits → predicted class in {0, 1, 2}."""
-    return (torch.sigmoid(logits) > 0.5).sum(dim=-1)
-
 
 def run_model(m, b):
     return m(
@@ -124,38 +120,10 @@ def main():
         optimizer, num_warmup_steps=warmup_steps, num_training_steps=total_steps
     )
 
-    # Compute per-code class distribution for per-lab pos_weights
-    print("Computing per-code class distribution for pos_weights...")
-    _sample_loader = DataLoader(train_ds.select(range(min(50000, len(train_ds)))),
-                                batch_size=BATCH_SIZE, shuffle=False,
-                                num_workers=4, collate_fn=collator,
-                                multiprocessing_context="spawn")
-    code_class_counts = defaultdict(lambda: torch.zeros(N_CLASSES))
-    for _b in _sample_loader:
-        codes_batch  = _b["target_code"].tolist()
-        classes_batch = _b["target_class"].tolist()
-        for code, cls in zip(codes_batch, classes_batch):
-            code_class_counts[code][cls] += 1
-
-    max_code_id = max(code_class_counts.keys()) + 1
-    per_code_pw = torch.ones(max_code_id, N_CLASSES - 1)
-    for code, counts in code_class_counts.items():
-        for j in range(N_CLASSES - 1):
-            n_neg = counts[:j+1].sum().clamp(min=1)
-            n_pos = counts[j+1:].sum().clamp(min=1)
-            per_code_pw[code, j] = (n_neg / n_pos).clamp(0.1, 10.0)
-    per_code_pw = per_code_pw.to(DEVICE)
-
-    print(f"per-code pos_weight table (code → [task0_pw, task1_pw]):")
-    for code in sorted(code_class_counts.keys()):
-        counts = code_class_counts[code]
-        pw = per_code_pw[code].tolist()
-        print(f"  code {code:3d}: counts={counts.long().tolist()}  pw={[f'{p:.2f}' for p in pw]}")
-
     wandb.init(project="labtop-ts", name=os.path.basename(save_dir), config={
         "token_dim": TOKEN_DIM, "n_heads": N_HEADS, "n_layers": N_LAYERS,
         "n_classes": N_CLASSES, "batch_size": BATCH_SIZE, "lr": LR, "epochs": EPOCHS,
-        "task": "classification", "loss": "coral_ordinal_per_code_weighted",
+        "task": "classification", "loss": "cross_entropy",
     })
 
     best_val_acc = 0.0
@@ -169,7 +137,7 @@ def main():
             batch = {k: v.to(DEVICE) if isinstance(v, torch.Tensor) else v
                      for k, v in batch.items()}
             logits = run_model(model, batch)
-            loss   = ordinal_loss(logits, batch["target_class"], batch["target_code"], per_code_pw)
+            loss   = F.cross_entropy(logits, batch["target_class"])
 
             optimizer.zero_grad()
             loss.backward()
@@ -188,20 +156,29 @@ def main():
         # ---- validate ----
         model.eval()
         val_loss, correct, total_n = 0.0, 0, 0
+        val_probs, val_labels = [], []
         with torch.no_grad():
             for batch in val_loader:
                 batch = {k: v.to(DEVICE) if isinstance(v, torch.Tensor) else v
                          for k, v in batch.items()}
                 logits = run_model(model, batch)
-                val_loss += ordinal_loss(logits, batch["target_class"], batch["target_code"], per_code_pw).item()
-                preds    = predict_class(logits)
+                val_loss += F.cross_entropy(logits, batch["target_class"]).item()
+                preds    = logits.argmax(dim=-1)
                 correct  += (preds == batch["target_class"]).sum().item()
                 total_n  += len(preds)
+                val_probs.append(F.softmax(logits, dim=-1).cpu().numpy())
+                val_labels.append(batch["target_class"].cpu().numpy())
 
-        avg_val = val_loss / len(val_loader)
-        val_acc = correct / total_n
-        wandb.log({"val_loss": avg_val, "val_acc": val_acc, "epoch": epoch})
-        print(f"epoch {epoch}  train={avg_train:.4f}  val_loss={avg_val:.4f}  val_acc={val_acc:.4f}")
+        avg_val  = val_loss / len(val_loader)
+        val_acc  = correct / total_n
+        val_probs_np  = np.concatenate(val_probs)
+        val_labels_np = np.concatenate(val_labels)
+        try:
+            val_auc = roc_auc_score(val_labels_np, val_probs_np, multi_class="ovr", average="macro")
+        except ValueError:
+            val_auc = float("nan")
+        wandb.log({"val_loss": avg_val, "val_acc": val_acc, "val_auc": val_auc, "epoch": epoch})
+        print(f"epoch {epoch}  train={avg_train:.4f}  val_loss={avg_val:.4f}  val_acc={val_acc:.4f}  val_auc={val_auc:.4f}")
 
         if val_acc > best_val_acc:
             best_val_acc = val_acc
@@ -223,14 +200,16 @@ def main():
     model.load_state_dict(ckpt["model"])
     model.eval()
 
-    all_preds, all_labels = [], []
+    all_preds, all_labels, all_probs = [], [], []
     by_code = defaultdict(lambda: {"preds": [], "labels": []})
 
     with torch.no_grad():
         for batch in tqdm(test_loader, desc="test"):
             batch = {k: v.to(DEVICE) if isinstance(v, torch.Tensor) else v
                      for k, v in batch.items()}
-            preds = predict_class(run_model(model, batch))
+            logits = run_model(model, batch)
+            preds  = logits.argmax(dim=-1)
+            all_probs.append(F.softmax(logits, dim=-1).cpu().numpy())
             for i in range(len(preds)):
                 code = int(batch["target_code"][i])
                 p    = int(preds[i].item())
@@ -239,6 +218,7 @@ def main():
                 by_code[code]["labels"].append(l)
                 all_preds.append(p)
                 all_labels.append(l)
+    all_probs = np.concatenate(all_probs)
 
     all_preds  = np.array(all_preds)
     all_labels = np.array(all_labels)
@@ -246,11 +226,16 @@ def main():
     acc         = accuracy_score(all_labels, all_preds)
     macro_f1    = f1_score(all_labels, all_preds, average="macro",    zero_division=0)
     weighted_f1 = f1_score(all_labels, all_preds, average="weighted", zero_division=0)
+    try:
+        test_auc = roc_auc_score(all_labels, all_probs, multi_class="ovr", average="macro")
+    except (ValueError, TypeError):
+        test_auc = float("nan")
 
     print(f"\n=== test results ===")
     print(f"  accuracy   : {acc:.4f}")
     print(f"  macro F1   : {macro_f1:.4f}")
     print(f"  weighted F1: {weighted_f1:.4f}")
+    print(f"  macro AUC  : {test_auc:.4f}")
 
     for c, name in enumerate(["low", "normal", "high"]):
         mask = all_labels == c
@@ -258,7 +243,7 @@ def main():
             class_acc = (all_preds[mask] == c).mean()
             print(f"  {name:6s} acc ({mask.sum():6d} samples): {class_acc:.4f}")
 
-    wandb.log({"test_acc": acc, "test_macro_f1": macro_f1, "test_weighted_f1": weighted_f1})
+    wandb.log({"test_acc": acc, "test_macro_f1": macro_f1, "test_weighted_f1": weighted_f1, "test_auc": test_auc})
     wandb.finish()
 
 
