@@ -152,8 +152,7 @@ class EHRProcessor(EHRProcessorBase):
         self._log_memory_usage("After splitting train/valid/test")
         
         # Training datasets
-        for split in ['test']:
-            # if there is no training data
+        for split in ['train', 'valid']:
             target_dir = self.dest_path / f"{split}_dataset_{self.cfg.max_seq_len}"
             if target_dir.exists():
                 logger.info(f"Skipping {split} dataset creation, already exists: {target_dir}")
@@ -1504,36 +1503,141 @@ class HIRIDProcessor(EHRProcessor):
     def _set_cohort(self) -> pd.DataFrame:
         self._extract_icu()
         icu = pd.read_csv(self.data_path / self.ehr_info.icustay_fname)
+
+        demo = icu[[self.stayid_key, 'sex', 'age']].copy()
+        self.demographics = demo.set_index(self.stayid_key).to_dict('index')
+
         icu = self._make_compatible(icu)
         return icu[icu['los'] >= (self.cfg.data.min_los / 24)]
 
     def _extract_icu(self):
         """Extract HIRID data from tar files."""
-        # Implement tar extraction as needed
         pass
+
+    def _make_base_info(self, stay_id) -> str:
+        demo = getattr(self, "demographics", {}).get(stay_id, None)
+        if demo is None:
+            return ""
+
+        parts = []
+
+        age = demo.get('age')
+        if pd.notna(age):
+            parts.append(f"age {int(age)}")
+
+        sex = demo.get('sex')
+        if pd.notna(sex):
+            parts.append(f"gender {sex}")
+
+        return " | ".join(parts)
+
+    def _code_to_description(self, table: pd.DataFrame, table_info: Dict, item_id: str, table_name: str) -> pd.DataFrame:
+        if 'code' not in table_info:
+            table['itemname_text'] = table[item_id]
+            table = table.dropna(subset=['itemname_text'])
+            table['itemname_text'] = table['itemname_text'].str.lower()
+            table['tablename_text'] = table_name
+            table = table.drop_duplicates(subset=['time', self.stayid_key, 'itemname_text'], keep='first')
+            if item_id in table.columns:
+                table = table.drop(columns=[item_id])
+            return table
+
+        ref = pd.read_csv(self.data_path / table_info['desc'])
+
+        # filter by source table type
+        filter_col = table_info.get('desc_filter_col')
+        filter_val = table_info.get('desc_filter_val')
+        if filter_col and filter_val:
+            ref = ref[ref[filter_col] == filter_val]
+
+        # rename ID column to match the code column in the data table
+        desc_code_col = table_info.get('desc_code_col', table_info['code'])
+        if desc_code_col != table_info['code']:
+            ref = ref.rename(columns={desc_code_col: table_info['code']})
+
+        # build itemname_text from desc_key (may be a list)
+        desc_keys = table_info['desc_key']
+        if isinstance(desc_keys, list):
+            ref['itemname_text'] = ref[desc_keys].apply(
+                lambda row: ' | '.join(str(v).strip() for v in row if pd.notna(v) and str(v).strip()),
+                axis=1
+            )
+        else:
+            ref = ref.rename(columns={desc_keys: 'itemname_text'})
+
+        table = table.merge(ref[[table_info['code'], 'itemname_text']], on=table_info['code'], how='inner')
+        table = table.dropna(subset=['itemname_text'])
+        table['itemname_text'] = table['itemname_text'].str.lower()
+        table['tablename_text'] = table_name
+
+        duplicate_id = item_id if self.cfg.drop_duplicates_by == 'itemid' else 'itemname_text'
+        table = table.drop_duplicates(subset=['time', self.stayid_key, duplicate_id], keep='first')
+
+        if item_id in table.columns:
+            table = table.drop(columns=[item_id])
+
+        return table
+
+    def _process_table(self, table_name: str) -> pd.DataFrame:
+        import glob as _glob
+        table_info = self.ehr_info.table_candidates[table_name]
+        csv_dir = self.data_path / table_info['fname_dir']
+
+        part_files = sorted(_glob.glob(str(csv_dir / "part-*.csv")))
+        if not part_files:
+            logger.warning(f"No CSV files found at {csv_dir}")
+            return pd.DataFrame()
+
+        logger.info(f"Processing table '{table_name}' from {len(part_files)} CSV files")
+        table_chunks = []
+
+        for part_file in tqdm(part_files, desc=f"Reading {table_name}"):
+            chunk = pd.read_csv(part_file, low_memory=False)
+            chunk = self._ensure_datetime(chunk, table_info['timestamp'])
+            chunk = chunk.dropna(subset=[table_info['timestamp']])
+            chunk = self._table_specific_processing(chunk, table_name, table_info)
+            chunk = self._process_time(chunk, table_info, table_info['timestamp'])
+            chunk = self._code_to_description(chunk, table_info, table_info['item_col'], table_name)
+            if self.cfg.data.select_items:
+                chunk = self._select_freq_items(chunk, table_name)
+            if not chunk.empty:
+                table_chunks.append(chunk)
+
+        if not table_chunks:
+            logger.warning(f"Table '{table_name}' is empty after processing")
+            return pd.DataFrame()
+
+        table = pd.concat(table_chunks, ignore_index=True)
+        logger.info(f"Table '{table_name}' processed: {len(table)} rows")
+        table.to_csv(self.dest_path / f"{table_name}_filtered.csv", index=False)
+        return table
 
     def _make_compatible(self, icu: pd.DataFrame) -> pd.DataFrame:
         icu = icu.rename(columns={'admissiontime': 'intime'})
         icu['intime'] = pd.to_datetime(icu['intime'], errors='coerce')
-        
+
+        # use parquet (already extracted) to get per-patient max timestamp as proxy for discharge
         dfs = []
         for table_name, table_info in self.ehr_info.table_candidates.items():
-            df = pd.read_parquet(self.data_path / table_info['fname'])
-            df = df[[table_info['timestamp'], self.stayid_key]]
+            parquet_dir = self.data_path / table_info['fname_dir'].replace('/csv', '/parquet')
+            df = pd.read_parquet(parquet_dir, columns=[table_info['timestamp'], self.stayid_key])
             df[table_info['timestamp']] = pd.to_datetime(df[table_info['timestamp']], errors='coerce')
             dfs.append(df.rename(columns={table_info['timestamp']: 'timestamp'}))
-        
-        merged_df = pd.concat(dfs, ignore_index=True).groupby(self.stayid_key).agg(max_time=('timestamp', 'max')).reset_index()
+
+        merged_df = (
+            pd.concat(dfs, ignore_index=True)
+            .groupby(self.stayid_key)
+            .agg(max_time=('timestamp', 'max'))
+            .reset_index()
+        )
         icu = icu.merge(merged_df, on=self.stayid_key, how='inner')
-        
-        # datetime 타입 확인 및 안전한 계산
+
         icu = self._ensure_datetime(icu, 'max_time')
         icu = self._ensure_datetime(icu, 'intime')
-        
-        # NaN 값 제거
         icu = icu.dropna(subset=['max_time', 'intime'])
         icu['los'] = (icu['max_time'] - icu['intime']).dt.total_seconds() / 60 / 60 / 24
-        
+        icu['outtime'] = icu['max_time']
+
         icu.to_csv(self.data_path / 'icustays.csv', index=False)
         return icu
 

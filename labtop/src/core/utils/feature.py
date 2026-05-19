@@ -222,50 +222,43 @@ class HIRID(EHRBase):
             self.raw_data_path = cfg.raw_data_path
         except:
             self.raw_data_path = cfg.data.raw_data_path
-        self.ext = "/parquet"
-        
-        self.icustay_fname = "general_table.csv" 
-        self._ref_fname = "hirid_variable_reference.csv" 
-        #self.data_dir = os.path.join(self.cache_dir)
-        
+        self.ext = ".csv"
+
+        self.icustay_fname = "general_table.csv"
+        self._ref_fname = "hirid_variable_reference.csv"
+
         self.stayid_key = 'patientid'
         self.patientid_key = 'patientid'
-        
-        self.lab_table= 'observation_tables'
+
+        self.lab_table = 'observation_tables'
 
         self.table_candidates = {
-            'observation_tables' : {
-                "fname": "observation_tables" + self.ext,
+            'observation_tables': {
+                "fname": "raw_stage/observation_tables/csv/part-0.csv",  # processed per-file in HIRIDProcessor
+                "fname_dir": "raw_stage/observation_tables/csv",
                 "timestamp": "datetime",
-                "timeoffsetunit": "abs",
-                "use": ["variableid", "value", "Unit"],
+                "use": ["variableid", "value"],
                 "code": "variableid",
-                'num_cols' : ['value'],
+                'num_cols': ['value'],
                 "item_col": "variableid",
                 "desc": self._ref_fname,
                 "desc_code_col": "ID",
                 "desc_key": ["Variable Name", "Unit"],
                 "desc_filter_col": "Source Table",
                 "desc_filter_val": "Observation",
-                "rename_map": [{"Variable Name": "variableid"}],
             },
-            'pharma_records' : {
-                "fname": "pharma_records" + self.ext,
+            'pharma_records': {
+                "fname": "raw_stage/pharma_records/csv/part-0.csv",
+                "fname_dir": "raw_stage/pharma_records/csv",
                 "timestamp": "givenat",
-                "timeoffsetunit": "abs",
-                "use": [
-                    "pharmaid",
-                    "givendose",
-                    "doseunit",
-                ],
+                "use": ["pharmaid", "givendose", "doseunit"],
                 "code": "pharmaid",
                 "item_col": "pharmaid",
                 "desc": self._ref_fname,
                 "desc_code_col": "ID",
                 "desc_key": ["Variable Name", "Unit"],
-                'num_cols' :['givendose'],
+                'num_cols': ['givendose'],
                 "desc_filter_col": "Source Table",
                 "desc_filter_val": "Pharma",
-                "rename_map": [{"Variable Name": "variableid"}],
             },
         }

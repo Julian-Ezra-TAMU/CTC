@@ -89,6 +89,16 @@ export CUDA_VISIBLE_DEVICES=2
 # python scripts/make_ts_dataset.py --data mimic   # unchanged behaviour
 
 # ==============================
+# HIRID PREPROCESSING
+# ==============================
+python scripts/preprocess.py \
+    data=hirid \
+    data_name=hirid \
+    data_path=/ssd-shared/physionet.org/files/hirid/1.1.1 \
+    dest_path=/ssd-shared/julian_data/hirid \
+    max_seq_len=4096
+
+# ==============================
 # CLASSIFICATION TRAINING
 # ==============================
-python scripts/ts_clf_train.py --data eicu --seed 42
+#python scripts/ts_clf_train.py --data eicu --seed 42
