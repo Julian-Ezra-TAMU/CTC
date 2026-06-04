@@ -5,7 +5,7 @@ from core.data.reference_ranges import lookup, lookup_eicu
 
 
 class TSCollator:
-    def __init__(self, stats_path):
+    def __init__(self, stats_path, max_seq_len: int = 0):
         with open(stats_path) as f:
             stats = json.load(f)
         self.means        = {s["code_id"]: s["mean"] or 0.0 for s in stats}
@@ -47,6 +47,7 @@ class TSCollator:
                 elif any(tok in n.split() for tok in ("m", "male", "man")):
                     self.sex_male_codes.add(s["code_id"])
         print(f"[TSCollator] gender codes — male: {self.sex_male_codes}  female: {self.sex_female_codes}")
+        self.max_seq_len = max_seq_len
 
     def _get_sex(self, codes) -> str:
         """Return 'male', 'female', or None based on gender code presence."""
@@ -73,10 +74,27 @@ class TSCollator:
         return 0 if value < low else (2 if value > high else 1)
 
     def __call__(self, batch):
+        if self.max_seq_len > 0:
+            # keep first 3 (demographics) + most recent (max_seq_len - 3) events
+            n_ctx = max(self.max_seq_len - 3, 0)
+            batch = [
+                {**b,
+                 "codes":  b["codes"][:3] + b["codes"][3:][-n_ctx:] if n_ctx else b["codes"][:3],
+                 "values": b["values"][:3] + b["values"][3:][-n_ctx:] if n_ctx else b["values"][:3],
+                 "times":  b["times"][:3] + b["times"][3:][-n_ctx:] if n_ctx else b["times"][:3]}
+                for b in batch
+            ]
         codes  = [torch.tensor(b["codes"],  dtype=torch.long)    for b in batch]
         times  = [torch.tensor(b["times"],  dtype=torch.float32) for b in batch]
 
-        query_idx   = torch.tensor([b["query_idx"]   for b in batch], dtype=torch.long)
+        if "query_idx" in batch[0]:
+            query_idx = torch.tensor([b["query_idx"] for b in batch], dtype=torch.long)
+        else:
+            import numpy as _np
+            query_idx = torch.tensor([
+                int(_np.argmin(_np.abs(_np.array(b["times"], dtype=_np.float32) - b["target_time"])))
+                for b in batch
+            ], dtype=torch.long)
         target_code = torch.tensor([b["target_code"] for b in batch], dtype=torch.long)
 
         target_value_raw = torch.tensor([b["target_value"] for b in batch], dtype=torch.float32)

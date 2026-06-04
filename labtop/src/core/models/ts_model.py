@@ -4,18 +4,32 @@ import torch.nn.functional as F
 from core.models.our_model import TripletCfg, TripletEncoder, TimeAwareRoPE
 
 
+def _layer_window(layer_idx: int, n_layers: int, window_size, full_attn_every_n: int):
+    """Return window_size for a given layer under the hybrid attention pattern.
+
+    full_attn_every_n=0  → all layers use window_size (pure windowed or pure full)
+    full_attn_every_n=N  → every N-th layer (1-indexed) and the last layer use
+                           full attention (window_size=None); the rest use window_size.
+    """
+    if not full_attn_every_n or window_size is None:
+        return window_size
+    is_global = (layer_idx == n_layers - 1) or ((layer_idx + 1) % full_attn_every_n == 0)
+    return None if is_global else window_size
+
+
 class CausalTSBlock(nn.Module):
-    def __init__(self, embed_dim, num_heads, window_size=None):
+    def __init__(self, embed_dim, num_heads, window_size=None, use_rope=True):
         super().__init__()
         assert embed_dim % num_heads == 0
 
         self.num_heads   = num_heads
         self.head_dim    = embed_dim // num_heads
         self.window_size = window_size
+        self.use_rope    = use_rope
 
         self.qkv      = nn.Linear(embed_dim, 3 * embed_dim)
         self.out_proj = nn.Linear(embed_dim, embed_dim)
-        self.rope     = TimeAwareRoPE(self.head_dim)
+        self.rope     = TimeAwareRoPE(self.head_dim) if use_rope else None
         self.ln1      = nn.LayerNorm(embed_dim)
         self.ln2      = nn.LayerNorm(embed_dim)
         self.mlp      = nn.Sequential(
@@ -24,25 +38,71 @@ class CausalTSBlock(nn.Module):
             nn.Linear(4 * embed_dim, embed_dim),
         )
 
-    def _build_attn_bias(self, L, device, dtype, padding_mask):
-        # causal mask: position i cannot attend to j > i
-        bias = torch.zeros(L, L, device=device, dtype=dtype)
-        bias = bias.masked_fill(torch.triu(torch.ones(L, L, device=device, dtype=torch.bool), diagonal=1), float("-inf"))
-
-        # window mask: position i cannot attend to j < i - window_size + 1
-        if self.window_size is not None:
-            positions = torch.arange(L, device=device)
-            too_far = (positions.unsqueeze(0) - positions.unsqueeze(1)) >= self.window_size
-            bias = bias.masked_fill(too_far, float("-inf"))
-
-        # padding mask: padded key positions are -inf for all queries
-        # use masked_fill to avoid 0.0 * (-inf) = NaN
+    def _full_attn(self, q, k, v, padding_mask):
+        """O(L²) causal attention via F.scaled_dot_product_attention (Flash Attention 2)."""
         if padding_mask is not None:
-            pad_bias = torch.zeros(padding_mask.shape[0], 1, 1, L, device=device, dtype=dtype)
-            pad_bias = pad_bias.masked_fill(~padding_mask.bool().unsqueeze(1).unsqueeze(2), float("-inf"))
-            bias = bias.unsqueeze(0).unsqueeze(0) + pad_bias
+            # Combine causal mask + padding mask into a single additive mask
+            B, H, L, D = q.shape
+            causal = torch.triu(
+                torch.full((L, L), float("-inf"), device=q.device, dtype=q.dtype), diagonal=1
+            )
+            pad = torch.zeros(B, 1, 1, L, device=q.device, dtype=q.dtype)
+            pad.masked_fill_(~padding_mask.bool().unsqueeze(1).unsqueeze(2), float("-inf"))
+            attn_mask = causal.unsqueeze(0).unsqueeze(0) + pad
+            return F.scaled_dot_product_attention(q, k, v, attn_mask=attn_mask)
+        return F.scaled_dot_product_attention(q, k, v, is_causal=True)
 
-        return bias
+    def _windowed_attn(self, q, k, v, padding_mask):
+        """
+        True causal sliding-window attention: every position i attends to exactly
+        the W most recent positions [max(0, i-W+1), i].  O(L * W) memory.
+
+        Processed in non-overlapping chunks of W queries; for each chunk the key
+        context starts at max(0, chunk_start - W + 1) so the first query in the
+        chunk can see W keys.  A per-element window mask then trims keys that are
+        more than W-1 steps in the past for later queries in the chunk.
+        """
+        B, H, L, D = q.shape
+        W   = self.window_size
+        out = torch.zeros(B, H, L, D, device=q.device, dtype=q.dtype)
+
+        for start in range(0, L, W):
+            end       = min(start + W, L)
+            # true sliding: first query in chunk needs to see back W-1 positions
+            ctx_start = max(0, start - W + 1)
+
+            q_chunk = q[:, :, start:end]           # [B, H, chunk, D]
+            k_ctx   = k[:, :, ctx_start:end]       # [B, H, ctx,   D]
+            v_ctx   = v[:, :, ctx_start:end]
+
+            chunk_len = end - start
+            ctx_len   = end - ctx_start
+
+            q_pos = torch.arange(start,     end, device=q.device)
+            k_pos = torch.arange(ctx_start, end, device=q.device)
+
+            # causal: can't attend to future positions
+            causal_mask = q_pos[:, None] < k_pos[None, :]
+            # window:  can't attend more than W-1 steps into the past
+            window_mask = (q_pos[:, None] - k_pos[None, :]) >= W
+
+            bias = torch.zeros(chunk_len, ctx_len, device=q.device, dtype=q.dtype)
+            bias.masked_fill_(causal_mask | window_mask, float("-inf"))
+            bias = bias.unsqueeze(0).unsqueeze(0)  # [1, 1, chunk, ctx]
+
+            if padding_mask is not None:
+                pad = padding_mask[:, ctx_start:end].bool()  # [B, ctx]
+                pad_bias = torch.zeros(B, 1, 1, ctx_len, device=q.device, dtype=q.dtype)
+                pad_bias.masked_fill_(~pad.unsqueeze(1).unsqueeze(2), float("-inf"))
+                bias = bias + pad_bias
+
+            scale = q_chunk.shape[-1] ** -0.5
+            scores = torch.matmul(q_chunk, k_ctx.transpose(-2, -1)) * scale
+            scores.masked_fill_(bias == float("-inf"), float("-inf"))
+            scores = torch.softmax(scores, dim=-1).nan_to_num(0.0)
+            out[:, :, start:end] = torch.matmul(scores, v_ctx)
+
+        return out
 
     def forward(self, x, time_series, padding_mask=None):
         B, L, _ = x.shape
@@ -54,13 +114,15 @@ class CausalTSBlock(nn.Module):
         k = k.transpose(1, 2)
         v = v.transpose(1, 2)
 
-        q, k = self.rope(q, k, time_series.unsqueeze(1))
+        if self.use_rope:
+            q, k = self.rope(q, k, time_series.unsqueeze(1))
 
-        attn_bias = self._build_attn_bias(L, x.device, x.dtype, padding_mask)
+        if self.window_size is not None:
+            attn_out = self._windowed_attn(q, k, v, padding_mask)
+        else:
+            attn_out = self._full_attn(q, k, v, padding_mask)
 
-        attn_out = F.scaled_dot_product_attention(q, k, v, attn_mask=attn_bias)
         attn_out = attn_out.transpose(1, 2).contiguous().view(B, L, -1)
-
         x = x + self.out_proj(attn_out)
         x = x + self.mlp(self.ln2(x))
         return x
@@ -76,14 +138,18 @@ class TSRegressorModel(nn.Module):
     Regression head runs on the query position output.
     """
 
-    def __init__(self, num_codes, token_dim, n_heads, n_layers, window_size=None):
+    def __init__(self, num_codes, token_dim, n_heads, n_layers, window_size=None,
+                 full_attn_every_n: int = 0):
         super().__init__()
 
         triplet_cfg  = TripletCfg(token_dim=token_dim, vocab_size=num_codes)
         self.encoder = TripletEncoder(triplet_cfg)
+        del self.encoder.cls_token
 
         self.blocks = nn.ModuleList([
-            CausalTSBlock(token_dim, n_heads, window_size=window_size) for _ in range(n_layers)
+            CausalTSBlock(token_dim, n_heads,
+                          window_size=_layer_window(i, n_layers, window_size, full_attn_every_n))
+            for i in range(n_layers)
         ])
         self.ln_f = nn.LayerNorm(token_dim)
 
@@ -123,14 +189,19 @@ class TSClassifierModel(nn.Module):
     Output: (B, n_classes) logits. Loss: cross-entropy.
     """
 
-    def __init__(self, num_codes, token_dim, n_heads, n_layers, n_classes=3, window_size=None):
+    def __init__(self, num_codes, token_dim, n_heads, n_layers, n_classes=3,
+                 window_size=None, use_rope=True, full_attn_every_n: int = 0):
         super().__init__()
 
         triplet_cfg  = TripletCfg(token_dim=token_dim, vocab_size=num_codes)
         self.encoder = TripletEncoder(triplet_cfg)
+        del self.encoder.cls_token  # cls never used here (add_cls=False always)
 
         self.blocks = nn.ModuleList([
-            CausalTSBlock(token_dim, n_heads, window_size=window_size) for _ in range(n_layers)
+            CausalTSBlock(token_dim, n_heads,
+                          window_size=_layer_window(i, n_layers, window_size, full_attn_every_n),
+                          use_rope=use_rope)
+            for i in range(n_layers)
         ])
         self.ln_f = nn.LayerNorm(token_dim)
 

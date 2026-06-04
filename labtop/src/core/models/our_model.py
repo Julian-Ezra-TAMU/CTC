@@ -46,22 +46,16 @@ class TripletEncoder(nn.Module):
         static_mask = batch["static_mask"].unsqueeze(-1)
         code = batch["code"]
         numeric_value = batch["numeric_value"]
-
         time_delta_days = torch.log1p(batch["time_delta_days"].float().clamp(min=0.0))
         numeric_value_mask = batch["numeric_value_mask"].unsqueeze(-1)
-        
-
-        
         time_emb = self.date_embedder(time_delta_days) * ~static_mask
         code_emb = self.code_embedder(code)
         val_emb = self.numeric_value_embedder(numeric_value) * numeric_value_mask
         embedding = time_emb + code_emb + val_emb
-        #print(embedding)
         if add_cls:
             B = embedding.size(0)
             cls = self.cls_token.expand(B, 1, -1)
             embedding = torch.cat([cls, embedding], dim=1)
-        #print(embedding)
         return embedding
 
 
