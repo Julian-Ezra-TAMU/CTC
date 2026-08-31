@@ -3,6 +3,7 @@ import os
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, project_root)
 
+import argparse
 import json
 import re
 import numpy as np
@@ -10,45 +11,98 @@ import pandas as pd
 from collections import defaultdict
 from sklearn.metrics import f1_score, accuracy_score, confusion_matrix
 
-from core.data.reference_ranges import CODE_ID_RANGES
+from core.data.reference_ranges import REFERENCE_RANGES, EICU_REFERENCE_RANGES
 
-RESULTS_PATH = "/ssd-shared/julian_data/mimic/results.json"
-STATS_PATH   = "/ssd-shared/julian_data/mimic/event_code_stats.json"
-CLASS_NAMES  = ["low", "normal", "high"]
+CLASS_NAMES = ["low", "normal", "high"]
+
+# ── MIMIC aliases ─────────────────────────────────────────────────────────────
+_MIMIC_ALIASES = {
+    "asparate aminotransferase ( ast )": "ast",
+    "alanine aminotransferase ( alt )":  "alanine aminotransferase",
+    "lactate dehydrogenase ( ld )":      "lactate dehydrogenase",
+    "inr ( pt )":                        "inr",
+    "base excess -":                     "base excess",
+}
+
+# ── eICU aliases ──────────────────────────────────────────────────────────────
+# Keys are the (post _protect_eicu-substitution) normalized lab names that
+# appear in eICU label_text; values are canonical EICU_REFERENCE_RANGES keys.
+_EICU_ALIASES = {
+    "alt ( sgpt )":    "alt",
+    "ast ( sgot )":    "ast",
+    "o2 sat ( % )":    "o2 sat",
+    "- lymphs":        "lymphocytes",
+    "- monos":         "monos",
+    "- polys":         "polys",
+    "- eos":           "eos",
+    "- basos":         "basos",
+    "base excess -":   "base excess",
+    # trailing period is stripped by parse_label's .strip(" ,.")
+    "alkaline phos":   "alkaline phos.",
+    # "x 1000" is replaced with "xk" by _protect_eicu before digit-joining
+    "wbc xk":          "wbc x 1000",
+    "platelets xk":    "platelets x 1000",
+}
 
 
 def _norm(s):
     return re.sub(r"\s+", " ", s.strip().lower())
 
 
-def extract_value(text):
-    text = re.sub(r"(?<=\d) (?=\d)", "", text)
+def _build_lookup(ref_ranges, aliases):
+    lut = {_norm(k): v for k, v in ref_ranges.items()}
+    lut.update({_norm(k): ref_ranges[v] for k, v in aliases.items()})
+    return lut
+
+
+def _join_digits(text):
+    # Sub1: only fuse digit-space-digit when the left digit is NOT preceded by
+    # a letter (prevents fusing trailing code digits like pao2/paco2/hco3 with value)
+    text = re.sub(r"(?<=[^a-zA-Z]\d) (?=\d)", "", text)
+    # Sub2: fuse digit-space-period (e.g. "83 . 0" → "83. 0")
     text = re.sub(r"(?<=\d) (?=\.)", "", text)
-    text = re.sub(r"(?<=\.) (?=\d)", "", text)
-    m = re.findall(r"-?\d+\.?\d*(?:e[+-]?\d+)?", text)
+    # Sub3: fuse digit-period-space-digit only (prevents fusing abbreviation
+    # periods like "phos. 83" while still joining "83. 0" → "83.0")
+    text = re.sub(r"(?<=\d\.) (?=\d)", "", text)
+    return text
+
+
+def extract_value(text):
+    text = _join_digits(text)
+    m = re.findall(r"(?<!\S)-?\d+\.?\d*(?:e[+-]?\d+)?", text)
     return float(m[0]) if m else float("nan")
 
 
-def parse_label(label_text):
+# "x 1000" ends in digit 0, so even with the [^a-zA-Z] guard on Sub1, "1000 5"
+# still gets fused. Replace with a non-digit token before joining.
+_EICU_X1000 = re.compile(r'\bx 1000\b')
+
+
+def _protect_eicu(text):
+    return _EICU_X1000.sub('xk', text)
+
+
+def parse_label(label_text, protect_x1000=False):
     s = label_text.replace("|endofevent|", "").strip()
-    text = re.sub(r"(?<=\d) (?=\d)", "", s)
-    text = re.sub(r"(?<=\d) (?=\.)", "", text)
-    text = re.sub(r"(?<=\.) (?=\d)", "", text)
-    m = re.search(r"(-?\d+\.?\d*(?:e[+-]?\d+)?)", text)
+    if protect_x1000:
+        s = _protect_eicu(s)
+    text = _join_digits(s)
+    # (?<!\S) skips digits that are part of a code name (po2, pco2, co2)
+    m = re.search(r"(?<!\S)(-?\d+\.?\d*(?:e[+-]?\d+)?)", text)
     if not m:
         return None, float("nan")
-    val  = float(m.group(1))
-    lab  = s[:m.start()].strip()
-    # clean up tokenization artifacts in lab name
-    lab  = re.sub(r"\s+", " ", lab).strip(" ,.")
+    val = float(m.group(1))
+    lab = text[:m.start()].strip()
+    lab = re.sub(r"\s+", " ", lab).strip(" ,.")
     return lab, val
 
 
 def parse_gender(prompt):
-    m = re.search(r"gender\s+([mf])\b", prompt.lower())
-    if m:
-        return "male" if m.group(1) == "m" else "female"
-    return None
+    m = re.search(r"gender\s+(male|female|m|f)\b", prompt.lower())
+    if not m:
+        return None
+    g = m.group(1)
+    return "male" if g in ("m", "male") else "female"
 
 
 def severity(value, rng, sex):
@@ -62,45 +116,37 @@ def severity(value, rng, sex):
     return 0 if value < low else (2 if value > high else 1)
 
 
-SAVE_JSON = "/ssd-shared/julian_output/labtop/labtop_clf_metrics.json"
+SAVE_DIR = "/ssd-shared/julian_output/labtop"
 
 
-def main():
-    with open(STATS_PATH) as f:
-        stats = json.load(f)
-    # Build exact name → range map for only our 44 code IDs
-    name_to_range = {_norm(s["code_name"]): CODE_ID_RANGES[s["code_id"]]
-                     for s in stats if s["code_id"] in CODE_ID_RANGES}
-
-    with open(RESULTS_PATH) as f:
+def run_eval(results_path, name_to_range, is_eicu=False):
+    with open(results_path) as f:
         results = json.load(f)
     print(f"total items: {len(results)}")
-    print(f"evaluating against {len(name_to_range)} lab codes")
 
     all_true, all_pred = [], []
-    skipped_no_truth = 0
+    skipped_not_in_ref = 0
     unparseable_pred = 0
-    no_range = 0
+    unparseable_truth = 0
     by_lab = defaultdict(lambda: {"true": [], "pred": []})
 
     for item in results:
-        lab, true_val = parse_label(item["label_text"])
+        lab, true_val = parse_label(item["label_text"], protect_x1000=is_eicu)
         pred_val      = extract_value(item["generated_text"])
         sex           = parse_gender(item["prompt"])
 
         rng = name_to_range.get(_norm(lab)) if lab else None
         if rng is None:
-            no_range += 1
+            skipped_not_in_ref += 1
+            continue
 
         t = severity(true_val, rng, sex)
         if t is None:
-            # Can't determine ground truth — skip entirely
-            skipped_no_truth += 1
-            continue
+            unparseable_truth += 1
+            t = -99  # sentinel: any prediction is wrong
 
         p = severity(pred_val, rng, sex)
         if p is None:
-            # Unparseable prediction → counts as wrong (-1 never matches 0/1/2)
             unparseable_pred += 1
             p = -1
 
@@ -109,10 +155,10 @@ def main():
         by_lab[lab]["true"].append(t)
         by_lab[lab]["pred"].append(p)
 
-    print(f"skipped (no ground truth range)  : {skipped_no_truth}")
-    print(f"no clinical range found          : {no_range}")
-    print(f"unparseable predictions (wrong)  : {unparseable_pred}")
-    print(f"evaluated                        : {len(all_true)}")
+    print(f"skipped (not in reference labs)          : {skipped_not_in_ref}")
+    print(f"unparseable ground truth (counted wrong) : {unparseable_truth}")
+    print(f"unparseable predictions  (counted wrong) : {unparseable_pred}")
+    print(f"evaluated                                : {len(all_true)}")
 
     all_true = np.array(all_true)
     all_pred = np.array(all_pred)
@@ -144,7 +190,7 @@ def main():
         pcts = [f"{v/row_total*100:7.1f}%" if row_total > 0 else "     n/a" for v in cm[i]]
         print(f"  true {row_name:6s}  {'  '.join(pcts)}")
 
-    maj_class = int(np.bincount(all_true).argmax())
+    maj_class = int(np.bincount(all_true[all_true >= 0]).argmax())
     maj_acc   = (all_true == maj_class).mean()
     print(f"\n  majority-class baseline (always predict '{CLASS_NAMES[maj_class]}'): acc={maj_acc:.4f}")
 
@@ -167,14 +213,67 @@ def main():
     print(f"\n=== per-lab results ===")
     print(df[["name", "count", "acc", "macro_f1", "low_acc", "hi_acc"]].to_string(index=False))
 
-    out = {
+    return {
         "overall": {"accuracy": float(acc), "macro_f1": float(macro_f1), "weighted_f1": float(weighted_f1)},
         "per_lab": {r["name"]: {k: (None if np.isnan(v) else float(v)) for k, v in r.items() if k != "name"}
                     for r in rows},
     }
-    with open(SAVE_JSON, "w") as f:
-        json.dump(out, f, indent=2)
-    print(f"\nsaved → {SAVE_JSON}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data", choices=["mimic", "eicu"], default="mimic")
+    parser.add_argument("--seeds", nargs="+", type=int, default=[0, 20, 42])
+    args = parser.parse_args()
+
+    is_eicu = args.data == "eicu"
+    if is_eicu:
+        name_to_range = _build_lookup(EICU_REFERENCE_RANGES, _EICU_ALIASES)
+        results_base  = "/ssd-shared/julian_output/labtop/evaluation/results/eicu_{seed}/results.json"
+        save_base     = "/ssd-shared/julian_output/labtop/eicu_clf_metrics_seed{seed}.json"
+        summary_path  = "/ssd-shared/julian_output/labtop/eicu_clf_metrics_summary.json"
+    else:
+        name_to_range = _build_lookup(REFERENCE_RANGES, _MIMIC_ALIASES)
+        results_base  = "/ssd-shared/julian_output/labtop/evaluation/results/mimic_{seed}/results.json"
+        save_base     = "/ssd-shared/julian_output/labtop/mimic_clf_metrics_seed{seed}.json"
+        summary_path  = "/ssd-shared/julian_output/labtop/mimic_clf_metrics_summary.json"
+
+    all_macro, all_weighted, all_acc = [], [], []
+
+    for seed in args.seeds:
+        results_path = results_base.format(seed=seed)
+        save_path    = save_base.format(seed=seed)
+
+        print(f"\n{'='*60}")
+        print(f"  {args.data.upper()} seed={seed}  —  {results_path}")
+        print(f"{'='*60}")
+
+        out = run_eval(results_path, name_to_range, is_eicu=is_eicu)
+
+        with open(save_path, "w") as f:
+            json.dump(out, f, indent=2)
+        print(f"\nsaved → {save_path}")
+
+        all_acc.append(out["overall"]["accuracy"])
+        all_macro.append(out["overall"]["macro_f1"])
+        all_weighted.append(out["overall"]["weighted_f1"])
+
+    print(f"\n{'='*60}")
+    print(f"  {args.data.upper()} mean ± std across seeds {args.seeds}")
+    print(f"{'='*60}")
+    print(f"  accuracy    : {np.mean(all_acc):.4f} ± {np.std(all_acc):.4f}")
+    print(f"  macro F1    : {np.mean(all_macro):.4f} ± {np.std(all_macro):.4f}")
+    print(f"  weighted F1 : {np.mean(all_weighted):.4f} ± {np.std(all_weighted):.4f}")
+
+    summary = {
+        "seeds": args.seeds,
+        "accuracy":    {"mean": float(np.mean(all_acc)),      "std": float(np.std(all_acc))},
+        "macro_f1":    {"mean": float(np.mean(all_macro)),    "std": float(np.std(all_macro))},
+        "weighted_f1": {"mean": float(np.mean(all_weighted)), "std": float(np.std(all_weighted))},
+    }
+    with open(summary_path, "w") as f:
+        json.dump(summary, f, indent=2)
+    print(f"\nsaved summary → {summary_path}")
 
 
 if __name__ == "__main__":

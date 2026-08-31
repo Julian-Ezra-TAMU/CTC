@@ -1,4 +1,5 @@
 import re
+import json
 
 # Clinical reference ranges for the 40 MIMIC labs, in table order.
 # Keys are normalized MIMIC code names (lowercase, prefix-stripped).
@@ -53,54 +54,6 @@ REFERENCE_RANGES = {
 }
 
 
-CODE_ID_RANGES = {
-    3:   REFERENCE_RANGES["hemoglobin"],
-    4:   REFERENCE_RANGES["base excess"],
-    5:   REFERENCE_RANGES["calculated total co2"],
-    6:   REFERENCE_RANGES["free calcium"],
-    7:   REFERENCE_RANGES["glucose"],
-    8:   REFERENCE_RANGES["potassium, whole blood"],
-    9:   REFERENCE_RANGES["lactate"],
-    10:  REFERENCE_RANGES["pco2"],
-    11:  REFERENCE_RANGES["ph"],
-    12:  REFERENCE_RANGES["po2"],
-    26:  REFERENCE_RANGES["mcv"],
-    27:  REFERENCE_RANGES["creatinine"],
-    28:  REFERENCE_RANGES["chloride"],
-    29:  REFERENCE_RANGES["bicarbonate"],
-    30:  REFERENCE_RANGES["anion gap"],
-    31:  REFERENCE_RANGES["white blood cells"],
-    32:  REFERENCE_RANGES["platelet count"],
-    33:  REFERENCE_RANGES["rdw"],
-    34:  REFERENCE_RANGES["potassium"],
-    35:  REFERENCE_RANGES["mchc"],
-    36:  REFERENCE_RANGES["mch"],
-    37:  REFERENCE_RANGES["hematocrit"],
-    39:  REFERENCE_RANGES["red blood cells"],
-    40:  REFERENCE_RANGES["sodium"],
-    41:  REFERENCE_RANGES["urea nitrogen"],
-    42:  REFERENCE_RANGES["ptt"],
-    43:  REFERENCE_RANGES["pt"],
-    44:  REFERENCE_RANGES["inr"],
-    59:  REFERENCE_RANGES["oxygen saturation"],
-    74:  REFERENCE_RANGES["calcium, total"],
-    75:  REFERENCE_RANGES["magnesium"],
-    76:  REFERENCE_RANGES["phosphate"],
-    89:  REFERENCE_RANGES["rdw - sd"],
-    90:  REFERENCE_RANGES["l"],
-    91:  REFERENCE_RANGES["i"],
-    92:  REFERENCE_RANGES["lactate dehydrogenase"],
-    93:  REFERENCE_RANGES["alanine aminotransferase"],
-    94:  REFERENCE_RANGES["albumin"],
-    95:  REFERENCE_RANGES["ast"],
-    96:  REFERENCE_RANGES["alkaline phosphatase"],
-    97:  REFERENCE_RANGES["bilirubin, total"],
-    98:  REFERENCE_RANGES["h"],
-    106: REFERENCE_RANGES["lymphocytes"],
-    174: REFERENCE_RANGES["temperature"],
-}
-
-
 EICU_REFERENCE_RANGES = {
     "bedside glucose":  {"male": (70.0,   125.0), "female": (70.0,   125.0)},  # mg/dL
     "glucose":          {"male": (70.0,   125.0), "female": (70.0,   125.0)},  # mg/dL
@@ -145,60 +98,6 @@ EICU_REFERENCE_RANGES = {
 }
 
 
-EICU_CODE_ID_RANGES = {
-    9:  EICU_REFERENCE_RANGES["bedside glucose"],
-    10: EICU_REFERENCE_RANGES["potassium"],
-    11: EICU_REFERENCE_RANGES["sodium"],
-    12: EICU_REFERENCE_RANGES["glucose"],
-    13: EICU_REFERENCE_RANGES["hgb"],
-    14: EICU_REFERENCE_RANGES["chloride"],
-    15: EICU_REFERENCE_RANGES["creatinine"],
-    16: EICU_REFERENCE_RANGES["hct"],
-    17: EICU_REFERENCE_RANGES["bun"],
-    18: EICU_REFERENCE_RANGES["calcium"],
-    19: EICU_REFERENCE_RANGES["bicarbonate"],
-    20: EICU_REFERENCE_RANGES["platelets x 1000"],
-    21: EICU_REFERENCE_RANGES["wbc x 1000"],
-    22: EICU_REFERENCE_RANGES["rbc"],
-    23: EICU_REFERENCE_RANGES["mcv"],
-    24: EICU_REFERENCE_RANGES["mchc"],
-    25: EICU_REFERENCE_RANGES["mch"],
-    26: EICU_REFERENCE_RANGES["rdw"],
-    27: EICU_REFERENCE_RANGES["anion gap"],
-    28: EICU_REFERENCE_RANGES["magnesium"],
-    29: EICU_REFERENCE_RANGES["mpv"],
-    30: EICU_REFERENCE_RANGES["pao2"],
-    31: EICU_REFERENCE_RANGES["paco2"],
-    32: EICU_REFERENCE_RANGES["ph"],
-    33: EICU_REFERENCE_RANGES["monos"],
-    34: EICU_REFERENCE_RANGES["lymphocytes"],
-    35: EICU_REFERENCE_RANGES["hco3"],
-    36: EICU_REFERENCE_RANGES["phosphate"],
-    37: EICU_REFERENCE_RANGES["polys"],
-    39: EICU_REFERENCE_RANGES["albumin"],
-    40: EICU_REFERENCE_RANGES["base excess"],
-    41: EICU_REFERENCE_RANGES["o2 sat"],
-    42: EICU_REFERENCE_RANGES["ast"],
-    43: EICU_REFERENCE_RANGES["total protein"],
-    44: EICU_REFERENCE_RANGES["alt"],
-    45: EICU_REFERENCE_RANGES["alkaline phos."],
-    46: EICU_REFERENCE_RANGES["total bilirubin"],
-    47: EICU_REFERENCE_RANGES["pt - inr"],
-    48: EICU_REFERENCE_RANGES["eos"],
-    49: EICU_REFERENCE_RANGES["basos"],
-}
-
-
-def lookup_by_id(code_id: int):
-    """Return {"male": (low, high), "female": (low, high)} for a code_id, or None."""
-    return CODE_ID_RANGES.get(code_id)
-
-
-def lookup_eicu_by_id(code_id: int):
-    """Return {"male": (low, high), "female": (low, high)} for an eICU code_id, or None."""
-    return EICU_CODE_ID_RANGES.get(code_id)
-
-
 def _normalize(name: str) -> str:
     s = re.sub(r"\s+", " ", name.strip().lower())
     for prefix in ("labevents ", "emar ", "inputevents "):
@@ -220,3 +119,22 @@ def lookup(code_name: str):
 def lookup_eicu(code_name: str):
     """Exact lookup in EICU_REFERENCE_RANGES."""
     return EICU_REFERENCE_RANGES.get(code_name.lower().strip())
+
+
+def build_code_id_ranges(stats_path: str, data: str = "mimic") -> dict:
+    """Build {code_id: {"male": (lo, hi), "female": (lo, hi)}} from a stats JSON file.
+
+    Replaces the old hardcoded CODE_ID_RANGES / EICU_CODE_ID_RANGES dicts so that
+    code IDs always stay in sync with the actual stats file used for training.
+    """
+    with open(stats_path) as f:
+        stats = json.load(f)
+    lab_event_type = "labevents" if data == "mimic" else "lab"
+    result = {}
+    for entry in stats:
+        if entry["event_type"] != lab_event_type:
+            continue
+        ref = lookup(entry["code_name"]) if data == "mimic" else lookup_eicu(entry["code_name"])
+        if ref is not None:
+            result[entry["code_id"]] = ref
+    return result

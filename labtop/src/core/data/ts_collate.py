@@ -77,13 +77,23 @@ class TSCollator:
         if self.max_seq_len > 0:
             # keep first 3 (demographics) + most recent (max_seq_len - 3) events
             n_ctx = max(self.max_seq_len - 3, 0)
-            batch = [
-                {**b,
-                 "codes":  b["codes"][:3] + b["codes"][3:][-n_ctx:] if n_ctx else b["codes"][:3],
-                 "values": b["values"][:3] + b["values"][3:][-n_ctx:] if n_ctx else b["values"][:3],
-                 "times":  b["times"][:3] + b["times"][3:][-n_ctx:] if n_ctx else b["times"][:3]}
-                for b in batch
-            ]
+            new_batch = []
+            for b in batch:
+                orig_len = len(b["codes"])
+                keep_start = max(3, orig_len - n_ctx) if n_ctx else orig_len  # first kept non-demo index
+                new_b = {**b,
+                         "codes":  b["codes"][:3] + b["codes"][3:][-n_ctx:] if n_ctx else b["codes"][:3],
+                         "values": b["values"][:3] + b["values"][3:][-n_ctx:] if n_ctx else b["values"][:3],
+                         "times":  b["times"][:3] + b["times"][3:][-n_ctx:] if n_ctx else b["times"][:3]}
+                # remap query_idx to new sequence
+                if "query_idx" in b:
+                    qi = b["query_idx"]
+                    if qi >= keep_start:
+                        new_b["query_idx"] = 3 + (qi - keep_start)
+                    else:
+                        new_b["query_idx"] = min(qi, len(new_b["codes"]) - 1)
+                new_batch.append(new_b)
+            batch = new_batch
         codes  = [torch.tensor(b["codes"],  dtype=torch.long)    for b in batch]
         times  = [torch.tensor(b["times"],  dtype=torch.float32) for b in batch]
 
@@ -130,7 +140,7 @@ class TSCollator:
 
         static_mask = torch.zeros_like(codes_pad, dtype=torch.bool)
 
-        return {
+        out = {
             "code":               codes_pad,
             "numeric_value":      values_pad,
             "time_delta_days":    times_pad,
@@ -143,3 +153,6 @@ class TSCollator:
             "target_value_raw":   target_value_raw,
             "target_class":       target_class,      # 0=low, 1=normal, 2=high
         }
+        if "icu_id" in batch[0]:
+            out["icu_id"] = [b["icu_id"] for b in batch]
+        return out

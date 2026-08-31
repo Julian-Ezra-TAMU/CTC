@@ -46,10 +46,16 @@ import json
 import math
 import argparse
 import numpy as np
+import h5py
+import pandas as pd
+from datetime import datetime as _dt
 from collections import defaultdict
 from tqdm import tqdm
 from datasets import load_from_disk, Dataset
 from transformers import AutoTokenizer
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from core.data.reference_ranges import lookup as _rr_lookup, lookup_eicu as _rr_lookup_eicu
 
 # =========================================================
 # PATHS
@@ -195,6 +201,9 @@ DATASET_CONFIGS = {
         "lab_event_type": "labevents",
         "lab_map":        LAB_MAP,
         "lab_aliases":    {},
+        "h5_path":        _MIMIC_BASE + "/mimiciv.h5",
+        "cohort_path":    _MIMIC_BASE + "/mimiciv_cohort.csv",
+        "stayid_key":     "stay_id",
     },
     "eicu": {
         "train_src":      _EICU_BASE + "/train_dataset_4096",
@@ -205,6 +214,9 @@ DATASET_CONFIGS = {
         "lab_event_type": "lab",
         "lab_map":        EICU_LAB_MAP,
         "lab_aliases":    {"lymphs": "lymphocytes"},
+        "h5_path":        _EICU_BASE + "/eicu.h5",
+        "cohort_path":    _EICU_BASE + "/eicu_cohort.csv",
+        "stayid_key":     "patientunitstayid",
     },
 }
 
@@ -243,6 +255,12 @@ def normalize_name(name: str) -> str:
             name = name[:-2].strip()
         name = PAREN_RE.sub("", name)
         name = name.replace("lymphs", "lymphocytes")
+    else:
+        # MIMIC: H5 raw names use (ast)/rdw-sd; LAB_MAP uses ( ast )/rdw - sd.
+        # Ensure space before ( then pad spaces inside parens and around word-hyphens.
+        name = re.sub(r'(?<! )\(', ' (', name)
+        name = re.sub(r'\(([^)]*)\)', lambda m: f'( {m.group(1).strip()} )', name)
+        name = re.sub(r'([a-z])-([a-z])', r'\1 - \2', name)
     return SPACE_RE.sub(" ", name).strip()
 
 
@@ -770,6 +788,217 @@ def build_test_split(src_path: str, out_path: str):
 
 
 # =========================================================
+# H5-BASED FULL-STAY PIPELINE (no context-window crop)
+# =========================================================
+
+def _decode_h5_row(v):
+    return v.decode() if isinstance(v, bytes) else v
+
+
+def compute_stats_from_h5(h5_path: str, cohort_path: str, stayid_key: str) -> list:
+    """Pass 1 equivalent: compute event code stats directly from H5 training data."""
+    cohort = pd.read_csv(cohort_path)
+    train_ids = set(cohort[cohort["split_42"] == "train"][stayid_key].astype(str).values)
+
+    lab_values   = defaultdict(list)
+    event_counts = defaultdict(int)
+    age_values   = []
+
+    with h5py.File(h5_path, "r") as f:
+        ehr_grp  = f["ehr"]
+        stay_ids = [sid for sid in ehr_grp.keys() if sid in train_ids]
+        print(f"[Pass 1 H5] {len(stay_ids):,} training stays …")
+        for icu_id in tqdm(stay_ids, desc="Pass 1 H5 scan", ncols=100):
+            ehr = ehr_grp[icu_id]
+            # demographics
+            base_info = _decode_h5_row(ehr["base_info"][()]) if "base_info" in ehr else ""
+            for part in base_info.split("|"):
+                toks = part.strip().split()
+                if len(toks) < 2:
+                    continue
+                et = toks[0].lower()
+                if et == "age":
+                    try:
+                        age_values.append(float(toks[1]))
+                        event_counts[("static", "AGE")] += 1
+                    except ValueError:
+                        pass
+                elif et == "gender":
+                    event_counts[("static", f"GENDER_{toks[1].upper()}")] += 1
+                elif et == "race":
+                    event_counts[("static", f"RACE_{'_'.join(toks[1:]).upper()}")] += 1
+
+            tablenames = [_decode_h5_row(t) for t in ehr["tablename"][:]]
+            itemnames  = [_decode_h5_row(t) for t in ehr["itemname"][:]]
+            vals       = [_decode_h5_row(t) for t in ehr["value"][:]] if "value" in ehr else [""] * len(tablenames)
+
+            for tname, iname, val_str in zip(tablenames, itemnames, vals):
+                if tname == LAB_EVENT_TYPE:
+                    canon_name, _ = match_lab(iname)
+                    if canon_name is None:
+                        continue
+                    event_counts[(LAB_EVENT_TYPE, canon_name)] += 1
+                    if val_str not in ("", "nan", "None"):
+                        try:
+                            lab_values[canon_name].append(float(val_str))
+                        except ValueError:
+                            pass
+                else:
+                    name = normalize_name(iname)
+                    if name:
+                        event_counts[(tname, name)] += 1
+
+    # build stat entries (same order as compute_stats)
+    entries  = []
+    code_id  = 0
+
+    if age_values:
+        mu  = sum(age_values) / len(age_values)
+        std = math.sqrt(sum((v - mu) ** 2 for v in age_values) / len(age_values))
+        entries.append({"event_type": "static", "code_name": "AGE", "code_id": code_id,
+                        "mean": mu, "std": std, "count": event_counts[("static", "AGE")]})
+        code_id += 1
+
+    for (etype, name), count in sorted(event_counts.items()):
+        if etype != "static" or name == "AGE":
+            continue
+        entries.append({"event_type": etype, "code_name": name, "code_id": code_id,
+                        "mean": None, "std": None, "count": count})
+        code_id += 1
+
+    for name in LAB_MAP:
+        key = (LAB_EVENT_TYPE, name)
+        if key not in event_counts:
+            continue
+        vals_list = lab_values.get(name, [])
+        if not vals_list:
+            continue
+        arr    = np.array(vals_list, dtype=np.float64)
+        lo, hi = np.percentile(arr, 1), np.percentile(arr, 99)
+        clipped = arr[(arr >= lo) & (arr <= hi)]
+        if len(clipped) == 0:
+            clipped = arr
+        entries.append({"event_type": LAB_EVENT_TYPE, "code_name": name, "code_id": code_id,
+                        "mean": float(np.mean(clipped)), "std": float(np.std(clipped)),
+                        "unit": LAB_MAP[name][1], "count": event_counts[key]})
+        code_id += 1
+
+    for (etype, name), count in sorted(event_counts.items()):
+        if etype in ("static", LAB_EVENT_TYPE):
+            continue
+        entries.append({"event_type": etype, "code_name": name, "code_id": code_id,
+                        "mean": None, "std": None, "count": count})
+        code_id += 1
+
+    print(f"[Pass 1 H5] {code_id} unique event codes found")
+    return entries
+
+
+def _process_h5_stay(icu_id: str, ehr, code_map: dict, data: str) -> list:
+    """Yield one TS record per reference-range lab event in a full ICU stay (no crop)."""
+    ref_fn = _rr_lookup_eicu if data == "eicu" else _rr_lookup
+
+    tablenames = [_decode_h5_row(t) for t in ehr["tablename"][:]]
+    itemnames  = [_decode_h5_row(t) for t in ehr["itemname"][:]]
+    times_raw  = [_decode_h5_row(t) for t in ehr["time"][:]]
+    vals_raw   = [_decode_h5_row(t) for t in ehr["value"][:]] if "value" in ehr else [""] * len(tablenames)
+    base_info  = _decode_h5_row(ehr["base_info"][()]) if "base_info" in ehr else ""
+
+    # Convert times to absolute minutes
+    if data == "eicu":
+        t_abs = [float(t) for t in times_raw]
+    else:
+        dts = []
+        for t in times_raw:
+            try:
+                dts.append(_dt.fromisoformat(t))
+            except Exception:
+                dts.append(None)
+        t0 = next((d for d in dts if d is not None), None)
+        t_abs = [(d - t0).total_seconds() / 60 if d is not None else 0.0 for d in dts]
+
+    ctx_codes, ctx_vals, ctx_times = encode_static_features(base_info, code_map)
+
+    results = []
+    for i, (tname, iname) in enumerate(zip(tablenames, itemnames)):
+        val_str = vals_raw[i]
+        t_i     = t_abs[i]
+        dt      = max(t_i - t_abs[i - 1], 0.0) if i > 0 else 0.0
+
+        if tname == LAB_EVENT_TYPE:
+            canon_name, _ = match_lab(iname)
+            if canon_name is None:
+                continue
+            entry = code_map.get((LAB_EVENT_TYPE, canon_name))
+            if entry is None:
+                continue
+
+            raw_value = None
+            if val_str not in ("", "nan", "None"):
+                try:
+                    raw_value = float(val_str)
+                except ValueError:
+                    pass
+            if raw_value is None:
+                continue
+
+            # Only emit as prediction target if lab has a reference range
+            if ref_fn(canon_name) is not None and ctx_codes:
+                target_time_enc = float(np.log1p(t_i))
+                results.append({
+                    "codes":        np.array(ctx_codes + [entry["code_id"]], dtype=np.int32),
+                    "values":       np.array(ctx_vals  + [0.0],             dtype=np.float32),
+                    "times":        np.array(ctx_times + [target_time_enc], dtype=np.float32),
+                    "query_idx":    len(ctx_codes),
+                    "target_code":  np.int32(entry["code_id"]),
+                    "target_value": np.float32(raw_value),
+                    "icu_id":       str(icu_id),
+                })
+
+            ctx_codes.append(entry["code_id"])
+            ctx_vals.append(normalize_z(raw_value, entry["mean"], entry["std"]))
+            ctx_times.append(float(np.log1p(dt)))
+        else:
+            name = normalize_name(iname)
+            key  = (tname, name)
+            if key not in code_map:
+                continue
+            entry = code_map[key]
+            ctx_codes.append(entry["code_id"])
+            ctx_vals.append(0.0)
+            ctx_times.append(float(np.log1p(dt)))
+
+    return results
+
+
+def build_split_from_h5(split: str, h5_path: str, cohort_path: str, stayid_key: str,
+                         code_map: dict, out_path: str, data: str):
+    """Build a full-stay TS dataset for any split directly from H5 (no context-window crop).
+
+    split: "train" | "valid" | "test"
+    Only reference-range labs appear as prediction targets.
+    Uses a generator to avoid PyArrow int32 overflow on large datasets.
+    """
+    cohort    = pd.read_csv(cohort_path)
+    split_ids = set(cohort[cohort["split_42"] == split][stayid_key].astype(str).values)
+
+    def _gen():
+        with h5py.File(h5_path, "r") as f:
+            ehr_grp  = f["ehr"]
+            stay_ids = [sid for sid in ehr_grp.keys() if sid in split_ids]
+            print(f"[{split} H5] {len(stay_ids):,} stays …")
+            for icu_id in tqdm(stay_ids, desc=f"{split} from H5", ncols=100):
+                yield from _process_h5_stay(icu_id, ehr_grp[icu_id], code_map, data)
+
+    cache_dir = os.path.join(os.path.dirname(out_path), ".hf_cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    ds = Dataset.from_generator(_gen, cache_dir=cache_dir)
+    os.makedirs(out_path, exist_ok=True)
+    ds.save_to_disk(out_path)
+    print(f"[{split} H5] {len(ds):,} examples → {out_path}")
+
+
+# =========================================================
 # INPUT VALIDATION
 # =========================================================
 
@@ -824,16 +1053,24 @@ def main():
     parser.add_argument("--stats",    action="store_true", help="Run Pass 1 (stats) only")
     parser.add_argument("--no-stats", action="store_true",
                         help="Skip Pass 1 — reuse existing stats file (must already exist)")
+    parser.add_argument("--from-h5",  action="store_true",
+                        help="Build full-stay TS dataset directly from H5 (no context-window crop)")
+    parser.add_argument("--src-seq-len", type=int, default=4096,
+                        help="Context window used during LabTOP preprocessing (default: 4096). "
+                             "Controls which train_dataset_<N> folder is read as source.")
     args = parser.parse_args()
     run_all = not (args.train or args.val or args.test or args.stats)
 
     # ---- Apply dataset config ----
     cfg = DATASET_CONFIGS[args.data]
-    TRAIN_SRC       = cfg["train_src"]
-    VAL_SRC         = cfg["val_src"]
-    TEST_SRC        = cfg["test_src"]
+    _seq = args.src_seq_len
+    # replace 4096 suffix with the requested seq len in src paths
+    TRAIN_SRC       = cfg["train_src"].replace("_4096", f"_{_seq}")
+    VAL_SRC         = cfg["val_src"].replace("_4096", f"_{_seq}")
+    TEST_SRC        = cfg["test_src"].replace("_4096", f"_{_seq}")
     TOKENIZER_PATH  = cfg["tokenizer"]
-    OUT_DIR         = cfg["out_dir"]
+    _seq_tag        = f"_{_seq}" if _seq != 4096 else ""
+    OUT_DIR         = cfg["out_dir"] + _seq_tag
     LAB_EVENT_TYPE  = cfg["lab_event_type"]
     LAB_MAP         = cfg["lab_map"]
     VALID_LABS      = set(LAB_MAP.keys())
@@ -845,6 +1082,63 @@ def main():
     print(f"Dataset: {args.data}  |  lab_event_type: {LAB_EVENT_TYPE}  |  {len(LAB_MAP)} labs")
 
     os.makedirs(OUT_DIR, exist_ok=True)
+
+    # =========================================================
+    # H5 PATH (full-stay pipeline)
+    # =========================================================
+    if args.from_h5:
+        h5_path       = cfg["h5_path"]
+        cohort_path   = cfg["cohort_path"]
+        stayid_key    = cfg["stayid_key"]
+        h5_stats_path = OUT_DIR + "/event_code_stats_full.json"
+        h5_train_out  = OUT_DIR + "/ts_train_dataset_full"
+        h5_val_out    = OUT_DIR + "/ts_val_dataset_full"
+        h5_test_out   = OUT_DIR + "/ts_test_dataset_full"
+
+        # ---- stats from H5 ----
+        if not args.no_stats:
+            stats = compute_stats_from_h5(h5_path, cohort_path, stayid_key)
+            save_stats(stats, h5_stats_path)
+            print(f"[H5] Stats saved → {h5_stats_path}")
+        else:
+            if not os.path.exists(h5_stats_path):
+                raise FileNotFoundError(f"--no-stats but {h5_stats_path} not found")
+            print(f"[H5] Loading stats …", flush=True)
+            stats = load_stats(h5_stats_path)
+            print(f"[H5] Reusing stats → {h5_stats_path}", flush=True)
+
+        if args.stats:
+            print("Stats-only run complete.")
+            return
+
+        print(f"[H5] Building code_map …", flush=True)
+        code_map, _ = build_code_map(stats)
+        print(f"[H5] code_map built ({len(code_map)} entries)", flush=True)
+
+        # ---- splits from H5 (no crop, reference labs only as targets) ----
+        if run_all or args.train:
+            build_split_from_h5("train", h5_path, cohort_path, stayid_key,
+                                 code_map, h5_train_out, args.data)
+        if run_all or args.val:
+            build_split_from_h5("valid", h5_path, cohort_path, stayid_key,
+                                 code_map, h5_val_out, args.data)
+        if run_all or args.test:
+            build_split_from_h5("test", h5_path, cohort_path, stayid_key,
+                                 code_map, h5_test_out, args.data)
+
+        print(f"\n=== H5 pipeline done ===")
+        print(f"  stats → {h5_stats_path}")
+        if run_all or args.train:
+            print(f"  train → {h5_train_out}")
+        if run_all or args.val:
+            print(f"  val   → {h5_val_out}")
+        if run_all or args.test:
+            print(f"  test  → {h5_test_out}")
+        return
+
+    # =========================================================
+    # STANDARD PIPELINE (tokenizer-based, 4096-token crop)
+    # =========================================================
 
     # ---- Verify input files before doing any work ----
     print("Checking input datasets …")
@@ -872,7 +1166,7 @@ def main():
         return
 
     _code_map, _lab_name_map = build_code_map(stats)
-    print(f"Code map: {len(_code_map)} entries, {len(_lab_name_map)//2} lab names")
+    print(f"Code map: {len(_code_map)} entries, {len(set(id(v) for v in _lab_name_map.values()))} lab names")
 
     # ---- Pass 2: generate datasets ----
     if run_all or args.train:

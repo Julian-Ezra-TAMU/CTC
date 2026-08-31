@@ -69,11 +69,11 @@ def rotate_half(x):
 
 
 class TimeAwareRoPE(nn.Module):
-    def __init__(self, dim):
+    def __init__(self, dim, base: float = 10000.0):
         super().__init__()
         assert dim % 2 == 0
 
-        inv_freq = 1.0 / (10000 ** (torch.arange(0, dim, 2).float() / dim))
+        inv_freq = 1.0 / (base ** (torch.arange(0, dim, 2).float() / dim))
         self.register_buffer("inv_freq", inv_freq, persistent=False)
 
     def forward(self, q, k, time_series):

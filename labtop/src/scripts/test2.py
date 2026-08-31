@@ -820,16 +820,16 @@ from transformers import AutoTokenizer
 # =========================================================
 # CONFIG
 # =========================================================
-#/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime
-#/ssd-shared/julian_data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime/
-TRAIN_DATASET_DIR = "/ssd-shared/julian_data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime/train_dataset_4096"
-VAL_DATASET_DIR   = "/ssd-shared/julian_data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime/valid_dataset_4096"
+# /ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime
+# /ssd-shared/julian_data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime/
+TRAIN_DATASET_DIR = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/train_dataset_4096"
+VAL_DATASET_DIR   = "/ssd-shared/julian_data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime/valid_dataset_4096"
 
 
-TOKENIZER_PATH = "/ssd-shared/julian_data/mimic/tokenizer_with_ts"
-CODE_MAP_PATH="/ssd-shared/julian_data/mimic/updated/event_code_stats.json"
-TRAIN_HF_PATH = "/ssd-shared/julian_data/mimic/train_hf"
-VAL_HF_PATH   = "/ssd-shared/julian_data/mimic/val_hf"
+TOKENIZER_PATH = "/ssd-shared/julian_data/eicu/tokenizer_with_ts"
+CODE_MAP_PATH="/ssd-shared/julian_data/eicu/updated/event_code_stats.json"
+TRAIN_HF_PATH = "/ssd-shared/julian_data/eicu/train_hf"
+VAL_HF_PATH   = "/ssd-shared/julian_data/eicu/val_hf"
 
 EPS = 1e-6
 LAB_EVENT_TYPES = {"labevents"}
@@ -837,98 +837,98 @@ LAB_EVENT_TYPES = {"labevents"}
 # =========================================================
 # LAB MAP
 # =========================================================
-LAB_MAP = {
-    "base excess": ("base excess", "meq/l"),
-    "glucose": ("glucose", "mg/dL"),
-    "sodium": ("sodium", "mEq/L"),
-    "potassium": ("potassium", "mEq/L"),
-    "ph": ("ph", "units"),
-    "chloride": ("chloride", "mEq/L"),
-    "hemoglobin": ("hemoglobin", "g/dL"),
-    "bicarbonate": ("bicarbonate", "mEq/L"),
-    "hematocrit": ("hematocrit", "%"),
-    "anion gap": ("anion gap", "mEq/L"),
-    "urea nitrogen": ("urea nitrogen", "mg/dL"),
-    "creatinine": ("creatinine", "mg/dL"),
-    "magnesium": ("magnesium", "mg/dL"),
-    "phosphate": ("phosphate", "mg/dL"),
-    "calcium, total": ("calcium, total", "mg/dL"),
-    "platelet count": ("platelet count", "K/uL"),
-    "white blood cells": ("white blood cells", "K/uL"),
-    "red blood cells": ("red blood cells", "M/uL"),
-    "mch": ("mch", "pg"),
-    "rdw": ("rdw", "%"),
-    "mchc": ("mchc", "%"),
-    "mcv": ("mcv", "fL"),
-    "ptt": ("ptt", "sec"),
-    "inr ( pt )": ("inr ( pt )", "ratio"),
-    "pt": ("pt", "sec"),
-    "lactate": ("lactate", "mmol/L"),
-    "rdw - sd": ("rdw - sd", "fL"),
-    "free calcium": ("free calcium", "mmol/L"),
-    "oxygen saturation": ("oxygen saturation", "%"),
-    "po2": ("po2", "mm Hg"),
-    "pco2": ("pco2", "mm Hg"),
-    "calculated total co2": ("calculated total co2", "mEq/L"),
-    "asparate aminotransferase ( ast )": ("asparate aminotransferase ( ast )", "IU/L"),
-    "alanine aminotransferase ( alt )": ("alanine aminotransferase ( alt )", "IU/L"),
-    "potassium, whole blood": ("potassium, whole blood", "mEq/L"),
-    "alkaline phosphatase": ("alkaline phosphatase", "IU/L"),
-    "bilirubin, total": ("bilirubin, total", "mg/dL"),
-    "temperature": ("temperature", "°C"),
-    "lactate dehydrogenase ( ld )": ("lactate dehydrogenase ( ld )", "IU/L"),
-    "albumin": ("albumin", "g/dL"),
-    "lymphocytes": ("lymphocytes", "%"),
-
-    # 🔥 INCLUDED AS REQUESTED
-    "h": ("h", "U"),
-    "l": ("l", "U"),
-    "i": ("i", "U"),
-}
-# LAB_EVENT_TYPES = {"lab"}
 # LAB_MAP = {
-#     "bedside glucose": ("bedside glucose", "mg/dL"),
-#     "potassium": ("potassium", "mmol/L"),
-#     "sodium": ("sodium", "mmol/L"),
+#     "base excess": ("base excess", "meq/l"),
 #     "glucose": ("glucose", "mg/dL"),
-#     "hgb": ("hgb", "g/dL"),
-#     "chloride": ("chloride", "mmol/L"),
+#     "sodium": ("sodium", "mEq/L"),
+#     "potassium": ("potassium", "mEq/L"),
+#     "ph": ("ph", "units"),
+#     "chloride": ("chloride", "mEq/L"),
+#     "hemoglobin": ("hemoglobin", "g/dL"),
+#     "bicarbonate": ("bicarbonate", "mEq/L"),
+#     "hematocrit": ("hematocrit", "%"),
+#     "anion gap": ("anion gap", "mEq/L"),
+#     "urea nitrogen": ("urea nitrogen", "mg/dL"),
 #     "creatinine": ("creatinine", "mg/dL"),
-#     "hct": ("hct", "%"),
-#     "bun": ("bun", "mg/dL"),
-#     "calcium": ("calcium", "mg/dL"),
-#     "bicarbonate": ("bicarbonate", "mmol/L"),
-#     "platelets x 1000": ("platelets x 1000", "K/mcL"),
-#     "wbc x 1000": ("wbc x 1000", "K/mcL"),
-#     "rbc": ("rbc", "M/mcL"),
-#     "mcv": ("mcv", "fL"),
-#     "mchc": ("mchc", "g/dL"),
+#     "magnesium": ("magnesium", "mg/dL"),
+#     "phosphate": ("phosphate", "mg/dL"),
+#     "calcium, total": ("calcium, total", "mg/dL"),
+#     "platelet count": ("platelet count", "K/uL"),
+#     "white blood cells": ("white blood cells", "K/uL"),
+#     "red blood cells": ("red blood cells", "M/uL"),
 #     "mch": ("mch", "pg"),
 #     "rdw": ("rdw", "%"),
-#     "anion gap": ("anion gap", ""),
-#     "magnesium": ("magnesium", "mg/dL"),
-#     "mpv": ("mpv", "fL"),
-#     "pao2": ("pao2", "mm Hg"),
-#     "paco2": ("paco2", "mm Hg"),
-#     "ph": ("ph", ""),
-#     "monos": ("monos", "%"),
-#     "lymphocytes": ("lymphocytes", "%"),
-#     "hco3": ("hco3", "mmol/L"),
-#     "phosphate": ("phosphate", "mg/dL"),
-#     "polys": ("polys", "%"),
-#     "fio2": ("fio2", "%"),
+#     "mchc": ("mchc", "%"),
+#     "mcv": ("mcv", "fL"),
+#     "ptt": ("ptt", "sec"),
+#     "inr ( pt )": ("inr ( pt )", "ratio"),
+#     "pt": ("pt", "sec"),
+#     "lactate": ("lactate", "mmol/L"),
+#     "rdw - sd": ("rdw - sd", "fL"),
+#     "free calcium": ("free calcium", "mmol/L"),
+#     "oxygen saturation": ("oxygen saturation", "%"),
+#     "po2": ("po2", "mm Hg"),
+#     "pco2": ("pco2", "mm Hg"),
+#     "calculated total co2": ("calculated total co2", "mEq/L"),
+#     "asparate aminotransferase ( ast )": ("asparate aminotransferase ( ast )", "IU/L"),
+#     "alanine aminotransferase ( alt )": ("alanine aminotransferase ( alt )", "IU/L"),
+#     "potassium, whole blood": ("potassium, whole blood", "mEq/L"),
+#     "alkaline phosphatase": ("alkaline phosphatase", "IU/L"),
+#     "bilirubin, total": ("bilirubin, total", "mg/dL"),
+#     "temperature": ("temperature", "°C"),
+#     "lactate dehydrogenase ( ld )": ("lactate dehydrogenase ( ld )", "IU/L"),
 #     "albumin": ("albumin", "g/dL"),
-#     "base excess": ("base excess", "mEq/L"),
-#     "o2 sat": ("o2 sat", "%"),
-#     "ast": ("ast", "Units/L"),
-#     "total protein": ("total protein", "g/dL"),
-#     "alt": ("alt", "Units/L"),
-#     "alkaline phos.": ("alkaline phos.", "Units/L"),
-#     "total bilirubin": ("total bilirubin", "mg/dL"),
-#     "pt - inr": ("pt - inr", "ratio"),
-#     "eos": ("eos", "%"),
-#     "basos": ("basos", "%"),
+#     "lymphocytes": ("lymphocytes", "%"),
+
+#     # 🔥 INCLUDED AS REQUESTED
+#     "h": ("h", "U"),
+#     "l": ("l", "U"),
+#     "i": ("i", "U"),
 # }
+LAB_EVENT_TYPES = {"lab"}
+LAB_MAP = {
+    "bedside glucose": ("bedside glucose", "mg/dL"),
+    "potassium": ("potassium", "mmol/L"),
+    "sodium": ("sodium", "mmol/L"),
+    "glucose": ("glucose", "mg/dL"),
+    "hgb": ("hgb", "g/dL"),
+    "chloride": ("chloride", "mmol/L"),
+    "creatinine": ("creatinine", "mg/dL"),
+    "hct": ("hct", "%"),
+    "bun": ("bun", "mg/dL"),
+    "calcium": ("calcium", "mg/dL"),
+    "bicarbonate": ("bicarbonate", "mmol/L"),
+    "platelets x 1000": ("platelets x 1000", "K/mcL"),
+    "wbc x 1000": ("wbc x 1000", "K/mcL"),
+    "rbc": ("rbc", "M/mcL"),
+    "mcv": ("mcv", "fL"),
+    "mchc": ("mchc", "g/dL"),
+    "mch": ("mch", "pg"),
+    "rdw": ("rdw", "%"),
+    "anion gap": ("anion gap", ""),
+    "magnesium": ("magnesium", "mg/dL"),
+    "mpv": ("mpv", "fL"),
+    "pao2": ("pao2", "mm Hg"),
+    "paco2": ("paco2", "mm Hg"),
+    "ph": ("ph", ""),
+    "monos": ("monos", "%"),
+    "lymphocytes": ("lymphocytes", "%"),
+    "hco3": ("hco3", "mmol/L"),
+    "phosphate": ("phosphate", "mg/dL"),
+    "polys": ("polys", "%"),
+    "fio2": ("fio2", "%"),
+    "albumin": ("albumin", "g/dL"),
+    "base excess": ("base excess", "mEq/L"),
+    "o2 sat": ("o2 sat", "%"),
+    "ast": ("ast", "Units/L"),
+    "total protein": ("total protein", "g/dL"),
+    "alt": ("alt", "Units/L"),
+    "alkaline phos.": ("alkaline phos.", "Units/L"),
+    "total bilirubin": ("total bilirubin", "mg/dL"),
+    "pt - inr": ("pt - inr", "ratio"),
+    "eos": ("eos", "%"),
+    "basos": ("basos", "%"),
+}
 
 
 VALID_LABS = set(LAB_MAP.keys())
@@ -941,19 +941,19 @@ def normalize_name(name):
     name = name.lower().strip()
 
     # remove leading "-"
-    # if name.startswith("-"):
-    #     name = name[1:].strip()
+    if name.startswith("-"):
+        name = name[1:].strip()
 
-    # # remove parentheses content
-    # name = re.sub(r"\(.*?\)", "", name)
+    # remove parentheses content
+    name = re.sub(r"\(.*?\)", "", name)
 
-    # # DO NOT remove periods ❗ (important for your map)
+    # DO NOT remove periods ❗ (important for your map)
 
-    # # normalize aliases
-    # name = name.replace("lymphs", "lymphocytes")
+    # normalize aliases
+    name = name.replace("lymphs", "lymphocytes")
 
-    # # normalize spacing
-    # name = re.sub(r"\s+", " ", name).strip()
+    # normalize spacing
+    name = re.sub(r"\s+", " ", name).strip()
 
     return name
 

@@ -18,7 +18,7 @@ def _layer_window(layer_idx: int, n_layers: int, window_size, full_attn_every_n:
 
 
 class CausalTSBlock(nn.Module):
-    def __init__(self, embed_dim, num_heads, window_size=None, use_rope=True):
+    def __init__(self, embed_dim, num_heads, window_size=None, use_rope=True, rope_base: float = 10000.0):
         super().__init__()
         assert embed_dim % num_heads == 0
 
@@ -29,7 +29,7 @@ class CausalTSBlock(nn.Module):
 
         self.qkv      = nn.Linear(embed_dim, 3 * embed_dim)
         self.out_proj = nn.Linear(embed_dim, embed_dim)
-        self.rope     = TimeAwareRoPE(self.head_dim) if use_rope else None
+        self.rope     = TimeAwareRoPE(self.head_dim, base=rope_base) if use_rope else None
         self.ln1      = nn.LayerNorm(embed_dim)
         self.ln2      = nn.LayerNorm(embed_dim)
         self.mlp      = nn.Sequential(
@@ -190,7 +190,8 @@ class TSClassifierModel(nn.Module):
     """
 
     def __init__(self, num_codes, token_dim, n_heads, n_layers, n_classes=3,
-                 window_size=None, use_rope=True, full_attn_every_n: int = 0):
+                 window_size=None, use_rope=True, full_attn_every_n: int = 0,
+                 rope_base: float = 10000.0, rope_index: bool = False):
         super().__init__()
 
         triplet_cfg  = TripletCfg(token_dim=token_dim, vocab_size=num_codes)
@@ -200,9 +201,10 @@ class TSClassifierModel(nn.Module):
         self.blocks = nn.ModuleList([
             CausalTSBlock(token_dim, n_heads,
                           window_size=_layer_window(i, n_layers, window_size, full_attn_every_n),
-                          use_rope=use_rope)
+                          use_rope=use_rope, rope_base=rope_base)
             for i in range(n_layers)
         ])
+        self.rope_index = rope_index
         self.ln_f = nn.LayerNorm(token_dim)
 
         self.head = nn.Sequential(
@@ -221,7 +223,11 @@ class TSClassifierModel(nn.Module):
         }
         x = self.encoder.get_embedding(batch, add_cls=False)
 
-        time_values = time_values.clamp(min=0.0)
+        if self.rope_index:
+            B, L = x.shape[:2]
+            time_values = torch.arange(L, device=x.device, dtype=x.dtype).unsqueeze(0).expand(B, -1)
+        else:
+            time_values = time_values.clamp(min=0.0)
 
         for blk in self.blocks:
             x = blk(x, time_series=time_values, padding_mask=ts_attn_mask)

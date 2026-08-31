@@ -19,7 +19,7 @@ from sklearn.metrics import f1_score, accuracy_score
 
 from core.data.ts_collate import TSCollator
 from core.models.ts_model import TSRegressorModel
-from core.data.reference_ranges import CODE_ID_RANGES
+from core.data.reference_ranges import build_code_id_ranges
 
 # ============================================================
 # CONFIG
@@ -45,7 +45,7 @@ CLASS_NAMES = ["low", "normal", "high"]
 # THRESHOLD LOOKUP (vectorised)
 # ============================================================
 
-def build_threshold_arrays(stats):
+def build_threshold_arrays(stats, code_id_ranges):
     """Build numpy arrays for fast vectorised z-score → class conversion."""
     max_code = max(s["code_id"] for s in stats) + 1
     means_arr = np.zeros(max_code, dtype=np.float32)
@@ -58,7 +58,7 @@ def build_threshold_arrays(stats):
         means_arr[cid] = s["mean"] or 0.0
         stds_arr[cid]  = max(s["std"] or 1.0, 1e-3)
 
-        rng = CODE_ID_RANGES.get(cid)
+        rng = code_id_ranges.get(cid)
         if rng is not None:
             lo_raw = (rng["male"][0] + rng["female"][0]) / 2
             hi_raw = (rng["male"][1] + rng["female"][1]) / 2
@@ -146,7 +146,8 @@ def main():
     num_codes = len(stats)
     code_name = {s["code_id"]: s["code_name"] for s in stats}
 
-    means_arr, stds_arr, lo_arr, hi_arr = build_threshold_arrays(stats)
+    code_id_ranges = build_code_id_ranges(STATS_PATH, "mimic")
+    means_arr, stds_arr, lo_arr, hi_arr = build_threshold_arrays(stats, code_id_ranges)
 
     collator = TSCollator(stats_path=STATS_PATH)
 

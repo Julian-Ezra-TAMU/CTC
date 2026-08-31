@@ -115,6 +115,15 @@ class EHRProcessor(EHRProcessorBase):
             
         self.use_tables = sorted(cfg.data.use_tables)
 
+        # Per-item 2nd/98th percentile bounds for outlier filtering during training
+        bounds_path = self.dest_path / "outlier_bounds.json"
+        if bounds_path.exists():
+            with open(bounds_path) as _f:
+                self.outlier_bounds = json.load(_f)
+            logger.info(f"Loaded outlier bounds for {len(self.outlier_bounds)} lab items from {bounds_path}")
+        else:
+            self.outlier_bounds = {}
+
     def extract_data(self):
         file_name = f"{self.cfg.data_name}.h5"
         h5_path = self.dest_path / file_name
@@ -161,9 +170,13 @@ class EHRProcessor(EHRProcessorBase):
             self._log_memory_usage(f"After making {split} training dataset")
         
         # Inference datasets
-        # for split in ['test']:
-        #     self._make_inference_dataset(split)
-        #     self._log_memory_usage(f"After making {split} inference dataset")
+        for split in ['test']:
+            target_dir = self.dest_path / f"test_prompt_dataset_{self.cfg.max_seq_len}"
+            if target_dir.exists():
+                logger.info(f"Skipping {split} inference dataset creation, already exists: {target_dir}")
+                continue
+            self._make_inference_dataset(split)
+            self._log_memory_usage(f"After making {split} inference dataset")
         
         if self.num_bucket_dict:
             self._save_representative_values()
@@ -1052,9 +1065,18 @@ class EHRProcessor(EHRProcessorBase):
 
             event_text = time_tokens + [tablename, itemname]
             
-            # print("TIME TOKENS:", time_tokens)
             # value 추가 (있는 경우)
             if values and i < len(values) and values[i] not in ('', 'nan', 'None'):
+                # Outlier filtering: skip lab events whose value falls outside the
+                # pre-computed 2nd/98th percentile bounds (training split only).
+                if tablename in ('labevents', 'lab', 'observation_tables') and self.outlier_bounds:
+                    try:
+                        _v = float(values[i])
+                        _b = self.outlier_bounds.get(itemname)
+                        if _b and (_v < _b['lo'] or _v > _b['hi']):
+                            continue
+                    except (ValueError, TypeError):
+                        pass
                 event_text.append(values[i])
             
             # valueuom 추가 (있는 경우)  
@@ -1162,11 +1184,16 @@ class EHRProcessor(EHRProcessorBase):
 
             current_value = None
             if values and i < len(values) and values[i] not in ('', 'nan', 'None', '_ _ _', '___'):
-                event_text_full.append(values[i])
                 try:
                     current_value = float(values[i])
                 except:
                     current_value = None
+                # Outlier filtering: skip lab events outside 2nd/98th percentile bounds
+                if tablename in ('labevents', 'lab', 'observation_tables') and self.outlier_bounds and current_value is not None:
+                    _b = self.outlier_bounds.get(itemname)
+                    if _b and (current_value < _b['lo'] or current_value > _b['hi']):
+                        continue
+                event_text_full.append(values[i])
 
             # QUERY event (NO VALUE)
             event_text_query = time_tokens + [tablename, itemname]

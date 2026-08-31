@@ -54,10 +54,22 @@ _parser.add_argument("--balanced", action="store_true",
                      help="Load per-lab balanced dataset (appends _balanced suffix)")
 _parser.add_argument("--frac", type=int, default=0,
                      help="Load frac-subsampled dataset (e.g. 10 → _frac10 suffix)")
+_parser.add_argument("--no-compile", action="store_true",
+                     help="Skip torch.compile (useful when compile OOMs on multi-GPU)")
+_parser.add_argument("--cap", type=str, default="",
+                     help="Load cap-subsampled dataset (e.g. '6M' → _cap6M suffix)")
 _parser.add_argument("--lr", type=float, default=3e-4,
                      help="Peak learning rate")
 _parser.add_argument("--grad-accum", type=int, default=1,
                      help="Gradient accumulation steps (multiplies effective batch size)")
+_parser.add_argument("--resume", type=str, default="",
+                     help="Path to best_model.pt checkpoint to resume training from")
+_parser.add_argument("--rope-base", type=float, default=10000.0,
+                     help="RoPE base frequency (default 10000; try 1000 for shorter time scales)")
+_parser.add_argument("--rope-index", action="store_true",
+                     help="Use token position index for RoPE instead of real elapsed time")
+_parser.add_argument("--no-pos", action="store_true",
+                     help="Disable all positional encoding (no RoPE)")
 _args, _ = _parser.parse_known_args()
 
 _DATASET_DIRS = {
@@ -70,10 +82,18 @@ _full_tag     = "_full" if _args.full else ""
 _maxlen_tag   = f"_maxlen{_args.filter_seq_len}" if _args.filter_seq_len > 0 else ""
 _balanced_tag = "_balanced" if _args.balanced else ""
 _frac_tag     = f"_frac{_args.frac}" if _args.frac > 0 else ""
+_trunc_tag    = f"_trunc{_args.filter_seq_len}" if (_args.filter_seq_len > 0 and _args.cap) else ""
+_cap_tag      = f"_cap{_args.cap}" if _args.cap else ""
 
-TRAIN_DATA  = f"{_DIR}/ts_train_dataset{_full_tag}{_maxlen_tag}{_balanced_tag}{_frac_tag}"
-VAL_DATA    = f"{_DIR}/ts_val_dataset{_full_tag}{_maxlen_tag}{_balanced_tag}{_frac_tag}"
-TEST_DATA   = f"{_DIR}/ts_test_dataset{_full_tag}{_maxlen_tag}{_balanced_tag}{_frac_tag}"
+# --cap implies the trunc variant of the dataset; without --cap fall back to maxlen
+if _args.cap and _args.filter_seq_len > 0:
+    _ds_len_tag = _trunc_tag + _cap_tag
+else:
+    _ds_len_tag = _maxlen_tag
+
+TRAIN_DATA  = f"{_DIR}/ts_train_dataset{_full_tag}{_ds_len_tag}{_balanced_tag}{_frac_tag}"
+VAL_DATA    = f"{_DIR}/ts_val_dataset{_full_tag}{_ds_len_tag}{_balanced_tag}{_frac_tag}"
+TEST_DATA   = f"{_DIR}/ts_test_dataset{_full_tag}{_ds_len_tag}{_balanced_tag}{_frac_tag}"
 STATS_PATH  = f"{_DIR}/event_code_stats{_full_tag}.json"
 SAVE_BASE   = f"/ssd-shared/julian_output/labtop/ts_classifier/{_args.data}"
 
@@ -117,7 +137,15 @@ def main():
     torch.manual_seed(SEED)
     np.random.seed(SEED)
 
-    rope_tag   = "norope" if _args.no_rope else "rope"
+    rope_base_tag = f"_ropebase{int(_args.rope_base)}" if _args.rope_base != 10000.0 else ""
+    if _args.no_pos:
+        rope_tag = "nopos"
+    elif _args.rope_index:
+        rope_tag = "ropeindex"
+    elif _args.no_rope:
+        rope_tag = "norope"
+    else:
+        rope_tag = "rope"
     if _args.filter_seq_len > 0:
         full_tag = f"_maxlen{_args.filter_seq_len}"
     elif _args.full:
@@ -127,9 +155,10 @@ def main():
     src_tag    = f"_src{_args.src_seq_len}" if _args.src_seq_len != 4096 else ""
     win_tag    = f"_w{_args.window_size}" if _args.window_size else ""
     hybrid_tag = f"_hybrid{_args.full_attn_every_n}" if _args.full_attn_every_n else ""
+    cap_tag    = f"_cap{_args.cap}" if _args.cap else ""
     save_dir = os.path.join(
         SAVE_BASE,
-        f"clf_dim{TOKEN_DIM}_h{N_HEADS}_l{N_LAYERS}_lr{LR}_bs{BATCH_SIZE}_{rope_tag}_seed{SEED}{full_tag}{src_tag}{win_tag}{hybrid_tag}_{ts}"
+        f"clf_dim{TOKEN_DIM}_h{N_HEADS}_l{N_LAYERS}_lr{LR}_bs{BATCH_SIZE}_{rope_tag}_seed{SEED}{full_tag}{src_tag}{win_tag}{hybrid_tag}{cap_tag}{rope_base_tag}_{ts}"
     )
     if is_main:
         os.makedirs(save_dir, exist_ok=True)
@@ -151,15 +180,19 @@ def main():
         print(f"train: {len(train_ds)}  val: {len(val_ds)}  test: {len(test_ds)}")
 
     train_loader = DataLoader(train_ds, batch_size=BATCH_SIZE, shuffle=True,
-                              num_workers=8, collate_fn=collator,
-                              multiprocessing_context="spawn", persistent_workers=True)
+                              num_workers=16, collate_fn=collator, pin_memory=True,
+                              prefetch_factor=2, multiprocessing_context="spawn",
+                              persistent_workers=True)
     val_loader   = DataLoader(val_ds,   batch_size=BATCH_SIZE, shuffle=False,
-                              num_workers=8, collate_fn=collator,
-                              multiprocessing_context="spawn", persistent_workers=True)
+                              num_workers=16, collate_fn=collator, pin_memory=True,
+                              prefetch_factor=2, multiprocessing_context="spawn",
+                              persistent_workers=True)
     test_loader  = DataLoader(test_ds,  batch_size=BATCH_SIZE, shuffle=False,
-                              num_workers=8, collate_fn=collator,
-                              multiprocessing_context="spawn", persistent_workers=True)
+                              num_workers=16, collate_fn=collator, pin_memory=True,
+                              prefetch_factor=2, multiprocessing_context="spawn",
+                              persistent_workers=True)
 
+    use_rope = not (_args.no_rope or _args.no_pos)
     model = TSClassifierModel(
         num_codes=num_codes,
         token_dim=TOKEN_DIM,
@@ -167,13 +200,18 @@ def main():
         n_layers=N_LAYERS,
         n_classes=N_CLASSES,
         window_size=_args.window_size,
-        use_rope=not _args.no_rope,
+        use_rope=use_rope,
         full_attn_every_n=_args.full_attn_every_n,
+        rope_base=_args.rope_base,
+        rope_index=_args.rope_index,
     )
 
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     if is_main:
         print(f"parameters: {n_params:,}")
+
+    if not _args.no_compile:
+        model = torch.compile(model)
 
     optimizer    = torch.optim.AdamW(model.parameters(), lr=LR)
     total_steps  = len(train_loader) * EPOCHS
@@ -190,6 +228,8 @@ def main():
 
     if is_main:
         wandb.init(project="labtop-ts",
+                   entity="tamu-stmi",
+                   mode="online",
                    name=f"{_args.data}_{os.path.basename(save_dir)}",
                    config={
             "token_dim": TOKEN_DIM, "n_heads": N_HEADS, "n_layers": N_LAYERS,
@@ -200,12 +240,23 @@ def main():
             "task": "classification", "loss": "cross_entropy",
             "num_gpus": accelerator.num_processes,
             "full": _args.full, "max_seq_len": _args.max_seq_len,
+            "rope_base": _args.rope_base, "rope_index": _args.rope_index,
+            "no_pos": _args.no_pos,
         })
 
     accelerator.wait_for_everyone()  # sync after wandb init before training starts
     best_val_acc = 0.0
+    start_epoch  = 0
 
-    for epoch in range(EPOCHS):
+    if _args.resume:
+        ckpt = torch.load(_args.resume, map_location="cpu")
+        accelerator.unwrap_model(model).load_state_dict(ckpt["model"])
+        start_epoch  = ckpt["epoch"] + 1
+        best_val_acc = ckpt.get("val_acc", 0.0)
+        if is_main:
+            print(f"Resumed from {_args.resume}  epoch={ckpt['epoch']}  val_acc={best_val_acc:.4f}  starting epoch {start_epoch}")
+
+    for epoch in range(start_epoch, EPOCHS):
         # ---- train ----
         model.train()
         total_loss, n_steps = 0.0, 0
