@@ -31,7 +31,7 @@ test_hf additionally has:
 
 Usage
 -----
-  # Run from labtop/src/
+  # Run from CTC/src/
   python scripts/make_hf_datasets.py            # all three splits
   python scripts/make_hf_datasets.py --train    # train only  (reuses existing stats)
   python scripts/make_hf_datasets.py --val      # val only

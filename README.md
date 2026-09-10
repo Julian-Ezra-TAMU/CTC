@@ -18,10 +18,11 @@ paper's tables and plots.
 
 > **Naming note.** This paper's contribution is **CTC** (`TSClassifierModel`
 > in `core/models/ts_model.py`). **LabTOP** is a *baseline* method from prior
-> work, not our model. This repository's top-level directory is named
-> `labtop/` for historical reasons (it started from the LabTOP baseline's
-> codebase); that name refers to the repository, not to which method is
-> being proposed.
+> work, not our model. The top-level source directory is named `CTC/` to
+> match; some internal paths, filenames, and the conda environment still
+> say `labtop` because this codebase started from the LabTOP baseline's
+> repository — those are historical artifacts of that origin, not a claim
+> about which method this paper proposes.
 >
 > **Two LabTOP reproductions exist in this repo** and only one is the
 > version whose numbers appear in `tab:main_results` — resolve this before
@@ -43,7 +44,7 @@ paper's tables and plots.
 ## Repository layout
 
 ```
-labtop/src/
+CTC/src/
 ├── core/
 │   ├── data/
 │   │   ├── ts_collate.py        # collates raw event lists into padded batches
@@ -72,8 +73,8 @@ labtop/src/
 └── scripts/                     # all entry points; see below
 ```
 
-Everything under `labtop/src/scripts/` is a standalone entry point invoked as
-`python scripts/<name>.py [args]` from `labtop/src/`. They fall into a few
+Everything under `CTC/src/scripts/` is a standalone entry point invoked as
+`python scripts/<name>.py [args]` from `CTC/src/`. They fall into a few
 groups:
 
 | Purpose | Scripts |
@@ -129,7 +130,7 @@ ablation in the appendix, [HiRID](https://physionet.org/content/hirid/1.1.1/).
 
 ## Pipeline
 
-All commands are run from `labtop/src/`.
+All commands are run from `CTC/src/`.
 
 **1. Raw EHR → event sequences** (Hydra-configured; see `config/data/*.yaml`):
 

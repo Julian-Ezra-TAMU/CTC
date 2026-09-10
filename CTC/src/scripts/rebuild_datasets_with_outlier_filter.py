@@ -3,7 +3,7 @@ Rename existing train/valid HF datasets, then re-run preprocess.py so they
 are rebuilt with the outlier_bounds.json filtering already in ehr_processor.py.
 The HDF5 files are NOT touched (preprocess.py skips them if they exist).
 
-Run from labtop/src/:
+Run from CTC/src/:
     conda run -n labtop python scripts/rebuild_datasets_with_outlier_filter.py
 """
 

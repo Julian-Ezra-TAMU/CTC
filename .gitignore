@@ -11,11 +11,11 @@ __pycache__/
 .idea/
 
 # data
-labtop/data/
+CTC/data/
 
 # logs
-labtop/src/outputs/
-labtop/src/experiments/logs/
+CTC/src/outputs/
+CTC/src/experiments/logs/
 
 # wandb
 wandb/
