@@ -1,5 +1,5 @@
 data_path : ${data_path}
-raw_data_path : /nfs_data_storage/hirid/1.1.1
+raw_data_path : ${oc.env:HIRID_RAW_PATH,./raw/hirid}
 ext : .csv
 select_items : true
 

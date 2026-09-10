@@ -4,6 +4,9 @@ For each target code, counts how often each other code appears in the same
 context window across the training set. Produces a co-draw frequency matrix
 to compare against attention weights.
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
 import sys, os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
@@ -18,8 +21,8 @@ from tqdm import tqdm
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data",  default="/ssd-shared/data/mimic/updated/ts_train_dataset_full_maxlen2048")
-    parser.add_argument("--stats", default="/ssd-shared/data/mimic/updated/event_code_stats_full.json")
+    parser.add_argument("--data",  default=f"{DATA_ROOT}/mimic/updated/ts_train_dataset_full_maxlen2048")
+    parser.add_argument("--stats", default=f"{DATA_ROOT}/mimic/updated/event_code_stats_full.json")
     parser.add_argument("--out",   default="/tmp/codraw_freq.parquet")
     parser.add_argument("--max-examples", type=int, default=500000,
                         help="Cap training examples to scan (for speed)")

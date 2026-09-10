@@ -6,10 +6,13 @@ Generate two LaTeX tables from baseline results:
 Usage:
     python scripts/make_baseline_per_lab_table.py
 """
+
+import os
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import json, numpy as np
 
 SEEDS = [0, 20, 42]
-BASE  = "/ssd-shared/output/labtop"
+BASE  = f"{OUTPUT_ROOT}/labtop"
 
 # ── load baseline JSONs ────────────────────────────────────────────────────────
 def load_baseline(ds):

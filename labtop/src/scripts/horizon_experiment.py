@@ -26,6 +26,10 @@ Usage:
   python scripts/horizon_experiment.py --data mimic
   python scripts/horizon_experiment.py --data mimic --n-patients 5 --max-days 30
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import sys, os, json, math, glob, argparse
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -59,13 +63,13 @@ args = p.parse_args()
 
 DEVICE = f"cuda:{args.gpu}" if torch.cuda.is_available() else "cpu"
 
-_DIRS = {"mimic": "/ssd-shared/data/mimic/updated",
-         "eicu":  "/ssd-shared/data/eicu/updated"}
+_DIRS = {"mimic": f"{DATA_ROOT}/mimic/updated",
+         "eicu":  f"{DATA_ROOT}/eicu/updated"}
 DIR        = _DIRS[args.data]
 TEST_DATA  = f"{DIR}/ts_test_dataset_full_maxlen2048"
 STATS_PATH = f"{DIR}/event_code_stats_full.json"
-CKPT_BASE  = f"/ssd-shared/output/labtop/ts_classifier/{args.data}"
-OUT_DIR    = args.out or f"/ssd-shared/output/labtop/horizon_{args.data}"
+CKPT_BASE  = f"{OUTPUT_ROOT}/labtop/ts_classifier/{args.data}"
+OUT_DIR    = args.out or f"{OUTPUT_ROOT}/labtop/horizon_{args.data}"
 os.makedirs(OUT_DIR, exist_ok=True)
 
 # ── checkpoint ────────────────────────────────────────────────────────────────

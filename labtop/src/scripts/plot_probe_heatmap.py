@@ -2,14 +2,17 @@
 import json
 import numpy as np
 import matplotlib
+
+import os
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 from matplotlib.patches import Patch
 
-JSON_PATH = "/ssd-shared/output/labtop/probe_interactions_mimic.json"
-OUT_PNG = "/ssd-shared/output/labtop/probe_heatmap.png"
-OUT_PDF = "/ssd-shared/output/labtop/probe_heatmap.pdf"
+JSON_PATH = f"{OUTPUT_ROOT}/labtop/probe_interactions_mimic.json"
+OUT_PNG = f"{OUTPUT_ROOT}/labtop/probe_heatmap.png"
+OUT_PDF = f"{OUTPUT_ROOT}/labtop/probe_heatmap.pdf"
 
 with open(JSON_PATH) as f:
     data = json.load(f)["lab_to_lab"]

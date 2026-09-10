@@ -8,6 +8,9 @@ Usage:
         --label-a "Large 2048" \
         --label-b "610 baseline"
 """
+
+import os
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import json, glob, argparse, sys, os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import numpy as np
@@ -22,7 +25,7 @@ parser.add_argument("--seed",    default="0")
 parser.add_argument("--out",     default=None)
 args = parser.parse_args()
 
-OUT_DIR = "/ssd-shared/output/labtop"
+OUT_DIR = f"{OUTPUT_ROOT}/labtop"
 
 def load_and_merge(tag):
     # Try sharded files first, fall back to single file

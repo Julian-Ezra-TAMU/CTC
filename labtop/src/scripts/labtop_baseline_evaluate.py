@@ -1,5 +1,8 @@
 import sys
 import os
+
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, project_root)
 import hydra
@@ -18,10 +21,10 @@ import torch
 @hydra.main(config_path="../config", config_name="our_config", version_base="1.3")
 def main(cfg):
 
-    dataset_path = "/ssd-shared/data/mimic/final_test_dataset"
-    model_path = "/ssd-shared/output/labtop/trained_models/mimiciv/Our_model/64_lr0.0001_seed42_20260428_094221/best_model/checkpoint.pt"
-    tokenizer_path = "/ssd-shared/data/mimic/tokenizer_with_ts"
-    output_path = "/ssd-shared/output/labtop/trained_models/mimiciv/Our_model/64_lr0.0001_seed42_20260428_094221/inference_results.json"
+    dataset_path = f"{DATA_ROOT}/mimic/final_test_dataset"
+    model_path = f"{OUTPUT_ROOT}/labtop/trained_models/mimiciv/Our_model/64_lr0.0001_seed42_20260428_094221/best_model/checkpoint.pt"
+    tokenizer_path = f"{DATA_ROOT}/mimic/tokenizer_with_ts"
+    output_path = f"{OUTPUT_ROOT}/labtop/trained_models/mimiciv/Our_model/64_lr0.0001_seed42_20260428_094221/inference_results.json"
     DEVICE ="cuda"
     ds = load_from_disk(dataset_path)
 

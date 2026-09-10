@@ -1,5 +1,5 @@
 data_path : ${data_path}
-raw_data_path : /home/data_storage/mimic-iv-3.1
+raw_data_path : ${oc.env:MIMIC_RAW_PATH,./raw/mimiciv}
 ext : .csv
 select_items : true
 

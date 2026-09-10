@@ -13,6 +13,9 @@ Run:
     python scripts/make_qwen_prompts.py --data eicu
     python scripts/make_qwen_prompts.py --data mimic
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
 import sys, os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -35,19 +38,19 @@ _DATA_TAG = {
     "mimic": "mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime",
 }
 _ROOTS = {
-    "eicu":  "/ssd-shared/data/eicu",
-    "mimic": "/ssd-shared/data/mimic/3.1",
+    "eicu":  f"{DATA_ROOT}/eicu",
+    "mimic": f"{DATA_ROOT}/mimic/3.1",
 }
 _TOK_ROOTS = {
-    "eicu":  "/ssd-shared/data/eicu",
-    "mimic": "/ssd-shared/data/mimic",
+    "eicu":  f"{DATA_ROOT}/eicu",
+    "mimic": f"{DATA_ROOT}/mimic",
 }
 
 DATA_DIR    = os.path.join(_ROOTS[args.data], _DATA_TAG[args.data])
 SRC_DATASET = os.path.join(DATA_DIR, "test_prompt_dataset_4096")
 DST_DATASET = os.path.join(DATA_DIR, "qwen_test_prompt_dataset_4096")
 LABTOP_TOK  = os.path.join(_TOK_ROOTS[args.data], "tokenizer_with_ts")
-QWEN_TOK    = "/ssd-shared/data/hf_cache/hub/models--Qwen--Qwen2.5-VL-3B-Instruct/snapshots/66285546d2b821cf421d4f5eb2576359d3770cd3"
+QWEN_TOK    = f"{DATA_ROOT}/hf_cache/hub/models--Qwen--Qwen2.5-VL-3B-Instruct/snapshots/66285546d2b821cf421d4f5eb2576359d3770cd3"
 
 SYSTEM_MSG = (
     "You are an AI model that predicts lab test values based on ICU medical history. "

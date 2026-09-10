@@ -16,6 +16,10 @@ Usage:
     python scripts/probe_interactions.py --data mimic
     python scripts/probe_interactions.py --data mimic --n-samples 500
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import sys, os, json, argparse
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -42,14 +46,14 @@ CLASS_NAMES = ["low", "normal", "high"]
 
 # ── paths ─────────────────────────────────────────────────────────────────────
 _DIRS = {
-    "mimic": "/ssd-shared/data/mimic/updated",
-    "eicu":  "/ssd-shared/data/eicu/updated",
+    "mimic": f"{DATA_ROOT}/mimic/updated",
+    "eicu":  f"{DATA_ROOT}/eicu/updated",
 }
 DIR        = _DIRS[args.data]
 TEST_DATA  = f"{DIR}/ts_test_dataset_full_maxlen2048"
 STATS_PATH = f"{DIR}/event_code_stats_full.json"
-CKPT_BASE  = f"/ssd-shared/output/labtop/ts_classifier/{args.data}"
-SAVE_JSON  = f"/ssd-shared/output/labtop/probe_interactions_{args.data}.json"
+CKPT_BASE  = f"{OUTPUT_ROOT}/labtop/ts_classifier/{args.data}"
+SAVE_JSON  = f"{OUTPUT_ROOT}/labtop/probe_interactions_{args.data}.json"
 os.makedirs(os.path.dirname(SAVE_JSON), exist_ok=True)
 
 # ── auto-detect checkpoint ────────────────────────────────────────────────────

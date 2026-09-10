@@ -1,5 +1,8 @@
 import sys
 import os
+
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, project_root)
 
@@ -73,8 +76,8 @@ _parser.add_argument("--no-pos", action="store_true",
 _args, _ = _parser.parse_known_args()
 
 _DATASET_DIRS = {
-    "mimic": "/ssd-shared/data/mimic/updated",
-    "eicu":  "/ssd-shared/data/eicu/updated",
+    "mimic": f"{DATA_ROOT}/mimic/updated",
+    "eicu":  f"{DATA_ROOT}/eicu/updated",
 }
 _seq_tag      = f"_{_args.src_seq_len}" if _args.src_seq_len != 4096 else ""
 _DIR          = _DATASET_DIRS[_args.data] + _seq_tag
@@ -95,7 +98,7 @@ TRAIN_DATA  = f"{_DIR}/ts_train_dataset{_full_tag}{_ds_len_tag}{_balanced_tag}{_
 VAL_DATA    = f"{_DIR}/ts_val_dataset{_full_tag}{_ds_len_tag}{_balanced_tag}{_frac_tag}"
 TEST_DATA   = f"{_DIR}/ts_test_dataset{_full_tag}{_ds_len_tag}{_balanced_tag}{_frac_tag}"
 STATS_PATH  = f"{_DIR}/event_code_stats{_full_tag}.json"
-SAVE_BASE   = f"/ssd-shared/output/labtop/ts_classifier/{_args.data}"
+SAVE_BASE   = f"{OUTPUT_ROOT}/labtop/ts_classifier/{_args.data}"
 
 TOKEN_DIM   = _args.token_dim
 N_HEADS     = _args.n_heads

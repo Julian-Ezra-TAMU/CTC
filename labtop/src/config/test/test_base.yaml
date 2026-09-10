@@ -1,4 +1,4 @@
-model_path : /nfs_edlab/sjim/EHR-GPT/trained_models/2024-03-25-22-40-34/DataPath=only_glucose_num_bucket_one_icu_removelongericuFalse_MIMICIV_HPtunning_BatchSize=32_NumLayers=12_NumHeads=8_ActFunc=gelu_LearningRate=0.0001_EmbDim=512_GradNormClip=0.25/loss_0.8606acc_0.7029ValuAcc_0.4003epoch48_model.pt
+model_path : ${oc.env:MODEL_PATH,./checkpoints/model.pt}
 
 #end_token', default='dl', type=str
 top_k : 1

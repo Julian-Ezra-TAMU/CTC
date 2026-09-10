@@ -7,6 +7,9 @@ Run from labtop/src/:
     conda run -n labtop python scripts/rebuild_datasets_with_outlier_filter.py
 """
 
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+
 import shutil
 import subprocess
 import sys
@@ -18,22 +21,22 @@ DATASETS = [
     {
         "data":        "eicu",
         "data_name":   "eicu",
-        "dest_path":   "/ssd-shared/data/eicu/",
-        "data_path":   "/ssd-shared/data/eicu/",
+        "dest_path":   f"{DATA_ROOT}/eicu/",
+        "data_path":   f"{DATA_ROOT}/eicu/",
         "dir_suffix":  "eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime",
     },
     {
         "data":        "mimiciv",
         "data_name":   "mimiciv",
-        "dest_path":   "/ssd-shared/data/mimic/3.1/",
-        "data_path":   "/ssd-shared/data/mimic/3.1/",
+        "dest_path":   f"{DATA_ROOT}/mimic/3.1/",
+        "data_path":   f"{DATA_ROOT}/mimic/3.1/",
         "dir_suffix":  "mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime",
     },
     {
         "data":        "hirid",
         "data_name":   "hirid",
-        "dest_path":   "/ssd-shared/data/hirid/",
-        "data_path":   "/ssd-shared/physionet.org/files/hirid/1.1.1",
+        "dest_path":   f"{DATA_ROOT}/hirid/",
+        "data_path":   os.environ.get("HIRID_RAW_PATH", f"{DATA_ROOT}/raw/hirid"),
         "dir_suffix":  "hirid_observation_tables_pharma_records_numeric_datetime",
     },
 ]

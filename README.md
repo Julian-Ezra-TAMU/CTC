@@ -101,11 +101,28 @@ conda env create -f environment.yml   # creates the "labtop" env, Python 3.10
 conda activate labtop
 ```
 
-Data paths default to `/ssd-shared/data/{mimic,eicu}` and output paths to
-`/ssd-shared/output/labtop/...` throughout the scripts — these are placeholder
-defaults from our compute environment. Override them with each script's CLI
-flags, or edit the `_DIRS` / path constants at the top of a script, to point
-at your own storage layout. Raw data access requires credentialed access to
+No paths are hardcoded. Every script that reads or writes data resolves two
+environment variables, falling back to relative paths if unset:
+
+```bash
+export DATA_ROOT=/path/to/your/data       # default: ./data
+export OUTPUT_ROOT=/path/to/your/output   # default: ./output
+```
+
+`DATA_ROOT` is expected to contain a `mimic/` and/or `eicu/` subdirectory (the
+preprocessed layout `preprocess.py` produces); `OUTPUT_ROOT` is where
+checkpoints, metrics, and intermediate JSON/parquet files are written, under
+an `OUTPUT_ROOT/labtop/...` subtree. Individual scripts also expose `--data`,
+`--ckpt`, `--out`, etc. (run any script with `-h`) to override specific paths
+without touching the environment variables. The Hydra-based scripts
+(`preprocess.py`, `labtop_gpt2_train.py`, `labtop_gpt2_evaluate.py`,
+`labtop_baseline_train.py`) instead take `data_path=...` / `dest_path=...` on
+the command line, or read the same variables through `${oc.env:VAR,default}`
+in their configs (`config/config.yaml`, `config/data/*.yaml`,
+`config/our_config.yaml`); raw source paths use dataset-specific variables
+(`MIMIC_RAW_PATH`, `EICU_RAW_PATH`, `HIRID_RAW_PATH`) the same way.
+
+Raw data access requires credentialed access to
 [MIMIC-IV](https://physionet.org/content/mimiciv/3.1/),
 [eICU-CRD](https://physionet.org/content/eicu-crd/2.0/), and, for the
 ablation in the appendix, [HiRID](https://physionet.org/content/hirid/1.1.1/).

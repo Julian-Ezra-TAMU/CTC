@@ -14,13 +14,17 @@ Each row is one event as the model sees it:
 The last row (query_idx) is the query triplet: value is masked to 0 and its time
 is on the cumulative scale, not a delta -- see make_hf_datasets.py:24-27.
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import argparse, json, math, os
 import numpy as np, pandas as pd
 from datasets import load_from_disk
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--dir",  default="/ssd-shared/output/labtop/horizon_mimic")
-ap.add_argument("--data", default="/ssd-shared/data/mimic/updated")
+ap.add_argument("--dir",  default=f"{OUTPUT_ROOT}/labtop/horizon_mimic")
+ap.add_argument("--data", default=f"{DATA_ROOT}/mimic/updated")
 ap.add_argument("--lab",  default="", help="lab name; empty = all selected patients")
 ap.add_argument("--max-events", type=int, default=0, help="0 = print all")
 ap.add_argument("--out",  default="", help="also write full dump to this text file")

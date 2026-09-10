@@ -12,7 +12,7 @@ device_num : '0, 1, 2, 3'
 data_type : 'hf_dataset'
 
 # Destination               
-data_path : /nfs_data_storage/mimic-iv-3.0/physionet.org/files/mimiciv/3.0/
+data_path : ${oc.env:MIMIC_RAW_PATH,./raw/mimiciv}
 
 dest_path : ../data/mimiciv/
 

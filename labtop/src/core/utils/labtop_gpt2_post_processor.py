@@ -8,6 +8,8 @@ from tqdm import tqdm
 from pathlib import Path
 from datetime import datetime
 
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 class PostProcessor:
     def __init__(self, cfg, tokenizer):
         self.cfg = cfg
@@ -50,7 +52,7 @@ class PostProcessor:
         return {(k[0], k[1].replace(" ", "")): v for k, v in raw.items()}
 
     def _load_uom_set(self):
-        path = f"/nfs_edlab/sjim/preprocessed_data/{self.cfg.data_name}/valueuom.pkl"
+        path = os.environ.get("VALUEUOM_PATH", f"{DATA_ROOT}/{self.cfg.data_name}/valueuom.pkl")
         if os.path.exists(path):
             with open(path, "rb") as f:
                 return list(pickle.load(f))
@@ -158,14 +160,14 @@ class PostProcessor:
             for k, v in self.item_num_dict.items()
         }
 
-        with open("/ssd-shared/data/mimic/pred_true_details.txt", "w") as f:
+        with open(f"{DATA_ROOT}/mimic/pred_true_details.txt", "w") as f:
             for item_key, df in pred_true_dict.items():
                 f.write(f"\n{item_key} (n={len(df)})\n")
                 f.write(df.to_string(index=False))
                 f.write("\n")
 
         # Base directory
-        base_dir = "/ssd-shared/output/labtop/evaluation/inference_results"
+        base_dir = f"{OUTPUT_ROOT}/labtop/evaluation/inference_results"
 
         # Robust model name
         model_dir = Path(self.cfg.test.model_path).name

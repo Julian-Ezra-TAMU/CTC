@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 import pickle
 
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
 class PerformanceEvaluator:
     def __init__(self, min_t=1, max_t=99, ref_lower=None, ref_upper=None):
         self.min_t = min_t
@@ -133,7 +135,7 @@ class PerformanceEvaluator:
             valid = df['pred'].notna().sum()
             print(f"  {item}: {nan_rate:.1%} NaN ({valid}/{total} valid)")
         # ──────────────────────────────────────────────────────────
-        with open("/ssd-shared/data/mimic/valid_results.txt", "w") as f:
+        with open(f"{DATA_ROOT}/mimic/valid_results.txt", "w") as f:
             f.write(valid_df.sort_values('nmae', ascending=False).to_string(index=False))
         weighted_nmae = (valid_df['count'] * valid_df['nmae']).sum() / valid_df['count'].sum()
         weighted_smape = (valid_df['count'] * valid_df['smape']).sum() / valid_df['count'].sum()

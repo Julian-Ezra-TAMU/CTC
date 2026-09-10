@@ -6,6 +6,9 @@ Usage:
     python scripts/merge_qwen_shards.py --data mimic --num-shards 3
     python scripts/merge_qwen_shards.py --data mimic --num-shards 1  # single run
 """
+
+import os
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import sys, os
 import json
 import argparse
@@ -20,7 +23,7 @@ _p.add_argument("--bootstrap-n",    type=int, default=1000,
                 help="Bootstrap iterations for CI (0 = skip)")
 args = _p.parse_args()
 
-IN_DIR   = "/ssd-shared/output/labtop"
+IN_DIR   = f"{OUTPUT_ROOT}/labtop"
 OUT_JSON = os.path.join(IN_DIR, f"qwen_results_{args.data}.json")
 OUT_NPZ  = os.path.join(IN_DIR, f"qwen_results_{args.data}_preds.npz")
 

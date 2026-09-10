@@ -14,6 +14,9 @@ Usage:
         --min-train 1000 --min-val 200 --min-test 200 \
         --max-train 30000 --max-val 5000 --max-test 5000
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
 import sys, os, json, argparse
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, project_root)
@@ -40,8 +43,8 @@ parser.add_argument("--seed",        type=int, default=42)
 args = parser.parse_args()
 
 DIRS = {
-    "mimic": "/ssd-shared/data/mimic/updated",
-    "eicu":  "/ssd-shared/data/eicu/updated",
+    "mimic": f"{DATA_ROOT}/mimic/updated",
+    "eicu":  f"{DATA_ROOT}/eicu/updated",
 }
 DIR        = DIRS[args.data]
 STATS_PATH = f"{DIR}/event_code_stats_full.json"

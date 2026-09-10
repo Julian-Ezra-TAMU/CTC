@@ -2,6 +2,9 @@
 Heatmap of first-layer attention weights per target lab (MIMIC only).
 Publication-ready version.
 """
+
+import os
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import json
 import numpy as np
 import matplotlib
@@ -10,9 +13,9 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.colors import LinearSegmentedColormap
 
-MIMIC_JSON = "/ssd-shared/output/labtop/attn_importance_mimic_s0.json"
-OUT_PNG    = "/path/to/repo/attn_heatmap.png"
-OUT_PDF    = "/path/to/repo/attn_heatmap.pdf"
+MIMIC_JSON = f"{OUTPUT_ROOT}/labtop/attn_importance_mimic_s0.json"
+OUT_PNG    = "attn_heatmap.png"
+OUT_PDF    = "attn_heatmap.pdf"
 
 # ── lab groups with display names ─────────────────────────────────────────────
 GROUPS = [

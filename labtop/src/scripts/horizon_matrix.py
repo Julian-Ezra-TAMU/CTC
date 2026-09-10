@@ -8,6 +8,9 @@ Emits, for the days 1..30 sweep (the `original` control row is dropped):
   matrix_p_high.csv       mean p(high)   per (lab, day)
   matrix_heatmap.pdf      heatmaps of the three probability matrices
 """
+
+import os
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import argparse, os
 import numpy as np
 import pandas as pd
@@ -15,7 +18,7 @@ import pandas as pd
 CLASS_NAMES = ["low", "normal", "high"]
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--dir", default="/ssd-shared/output/labtop/horizon_mimic")
+ap.add_argument("--dir", default=f"{OUTPUT_ROOT}/labtop/horizon_mimic")
 args = ap.parse_args()
 
 df = pd.read_parquet(f"{args.dir}/horizon_predictions.parquet")

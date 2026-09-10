@@ -5,6 +5,9 @@ Saves a rich parquet with per-example:
   code, label, pred_class, p_low, p_normal, p_high,
   last_obs_value, last_obs_class, time_since_last, slope, seq_len, stay_idx
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
 import sys, os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
@@ -82,8 +85,8 @@ def extract_context_features(batch, target_code_tensor, stats_map):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--ckpt",       required=True)
-    parser.add_argument("--data",       default="/ssd-shared/data/mimic/updated/ts_test_dataset_full_maxlen2048")
-    parser.add_argument("--stats",      default="/ssd-shared/data/mimic/updated/event_code_stats_full.json")
+    parser.add_argument("--data",       default=f"{DATA_ROOT}/mimic/updated/ts_test_dataset_full_maxlen2048")
+    parser.add_argument("--stats",      default=f"{DATA_ROOT}/mimic/updated/event_code_stats_full.json")
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--out",        default="/tmp/inference_rich.parquet")
     parser.add_argument("--gpu",        type=int, default=0)

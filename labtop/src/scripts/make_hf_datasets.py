@@ -39,6 +39,8 @@ Usage
   python scripts/make_hf_datasets.py --stats    # Pass 1 only
 """
 
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+
 import os
 import re
 import sys
@@ -61,7 +63,7 @@ from core.data.reference_ranges import lookup as _rr_lookup, lookup_eicu as _rr_
 # PATHS
 # =========================================================
 BASE_SRC = (
-    "/ssd-shared/data/mimic/3.1/"
+    f"{DATA_ROOT}/mimic/3.1/"
     "mimiciv_labevents_emar_inputevents_procedureevents_"
     "microbiologyevents_outputevents_numeric_datetime"
 )
@@ -69,9 +71,9 @@ TRAIN_SRC = BASE_SRC + "/train_dataset_4096"
 VAL_SRC   = BASE_SRC + "/valid_dataset_4096"
 TEST_SRC  = BASE_SRC + "/test_prompt_dataset_4096"
 
-TOKENIZER_PATH = "/ssd-shared/data/mimic/tokenizer_with_ts"
+TOKENIZER_PATH = f"{DATA_ROOT}/mimic/tokenizer_with_ts"
 
-OUT_DIR       = "/ssd-shared/data/mimic/updated"
+OUT_DIR       = f"{DATA_ROOT}/mimic/updated"
 STATS_PATH    = OUT_DIR + "/event_code_stats.json"
 TRAIN_OUT     = OUT_DIR + "/train_hf"
 VAL_OUT       = OUT_DIR + "/val_hf"
@@ -181,12 +183,12 @@ EICU_LAB_MAP = {
 # DATASET CONFIGS
 # =========================================================
 _MIMIC_BASE = (
-    "/ssd-shared/data/mimic/3.1/"
+    f"{DATA_ROOT}/mimic/3.1/"
     "mimiciv_labevents_emar_inputevents_procedureevents_"
     "microbiologyevents_outputevents_numeric_datetime"
 )
 _EICU_BASE = (
-    "/ssd-shared/data/eicu/"
+    f"{DATA_ROOT}/eicu/"
     "eicu_lab_medication_infusionDrug_treatment_intakeOutput_"
     "microLab_numeric_datetime"
 )
@@ -196,8 +198,8 @@ DATASET_CONFIGS = {
         "train_src":      _MIMIC_BASE + "/train_dataset_4096",
         "val_src":        _MIMIC_BASE + "/valid_dataset_4096",
         "test_src":       _MIMIC_BASE + "/test_prompt_dataset_4096",
-        "tokenizer":      "/ssd-shared/data/mimic/tokenizer_with_ts",
-        "out_dir":        "/ssd-shared/data/mimic/updated",
+        "tokenizer":      f"{DATA_ROOT}/mimic/tokenizer_with_ts",
+        "out_dir":        f"{DATA_ROOT}/mimic/updated",
         "lab_event_type": "labevents",
         "lab_map":        LAB_MAP,
         "lab_aliases":    {},
@@ -209,8 +211,8 @@ DATASET_CONFIGS = {
         "train_src":      _EICU_BASE + "/train_dataset_4096",
         "val_src":        _EICU_BASE + "/valid_dataset_4096",
         "test_src":       _EICU_BASE + "/test_prompt_dataset_4096",
-        "tokenizer":      "/ssd-shared/data/eicu/tokenizer_with_ts",
-        "out_dir":        "/ssd-shared/data/eicu/updated",
+        "tokenizer":      f"{DATA_ROOT}/eicu/tokenizer_with_ts",
+        "out_dir":        f"{DATA_ROOT}/eicu/updated",
         "lab_event_type": "lab",
         "lab_map":        EICU_LAB_MAP,
         "lab_aliases":    {"lymphs": "lymphocytes"},

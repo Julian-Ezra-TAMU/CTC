@@ -10,6 +10,10 @@ Uses maxlen2048 datasets for fair comparison with CTC-2048.
 Run:
     python scripts/xgb_featurized.py --data mimic
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import sys, os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -33,14 +37,14 @@ _p.add_argument("--seed", type=int, default=0)
 _p.add_argument("--xgb-max-train", type=int, default=300_000)
 args = _p.parse_args()
 
-_DIRS = {"eicu": "/ssd-shared/data/eicu/updated",
-         "mimic": "/ssd-shared/data/mimic/updated"}
+_DIRS = {"eicu": f"{DATA_ROOT}/eicu/updated",
+         "mimic": f"{DATA_ROOT}/mimic/updated"}
 DIR        = _DIRS[args.data]
 TRAIN_DATA = f"{DIR}/ts_train_dataset_full_maxlen2048"
 TEST_DATA  = f"{DIR}/ts_test_dataset_full_maxlen2048"
 STATS_PATH = f"{DIR}/event_code_stats_full.json"
-SCAN_CKPT  = f"/ssd-shared/output/labtop/xgb_featurized_scan_{args.data}.pkl"
-SAVE_JSON  = f"/ssd-shared/output/labtop/baselines_featurized_{args.data}_s{args.seed}.json"
+SCAN_CKPT  = f"{OUTPUT_ROOT}/labtop/xgb_featurized_scan_{args.data}.pkl"
+SAVE_JSON  = f"{OUTPUT_ROOT}/labtop/baselines_featurized_{args.data}_s{args.seed}.json"
 os.makedirs(os.path.dirname(SAVE_JSON), exist_ok=True)
 
 CODE_ID_RNG = build_code_id_ranges(STATS_PATH, args.data)

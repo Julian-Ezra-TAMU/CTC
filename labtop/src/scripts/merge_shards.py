@@ -3,9 +3,11 @@ Merge results_shard*.json files into a single results.json.
 Run this after all shard jobs have completed.
 
 Usage:
-    python scripts/merge_shards.py --dir /ssd-shared/data/mimic/3.1/mimiciv_...
-    python scripts/merge_shards.py --dir /ssd-shared/data/eicu/eicu_... --num_shards 8
+    python scripts/merge_shards.py --dir {DATA_ROOT}/mimic/3.1/mimiciv_...
+    python scripts/merge_shards.py --dir {DATA_ROOT}/eicu/eicu_... --num_shards 8
 """
+
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
 import json
 import glob
 import os

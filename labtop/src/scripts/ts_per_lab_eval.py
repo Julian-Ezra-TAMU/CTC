@@ -1,7 +1,11 @@
 """
 Per-lab macro-F1 evaluation for TSClassifierModel on MIMIC and eICU test sets.
-Runs all seeds, saves results to /ssd-shared/output/labtop/ts_per_lab_metrics.json
+Runs all seeds, saves results to {OUTPUT_ROOT}/labtop/ts_per_lab_metrics.json
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import sys, os, json, glob, argparse
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -38,18 +42,18 @@ SEEDS    = [args.seed] if args.seed is not None else [0, 20, 42]
 DS_LIST  = ["mimic","eicu"] if args.ds == "all" else [args.ds]
 _tag      = f"_{args.tag}" if args.tag else ""
 _shard_tag = f"_shard{args.shard}of{args.num_shards}" if args.num_shards > 1 else ""
-SAVE      = f"/ssd-shared/output/labtop/ts_per_lab_{args.ds}_s{args.seed if args.seed is not None else 'all'}{_tag}{_shard_tag}.json"
+SAVE      = f"{OUTPUT_ROOT}/labtop/ts_per_lab_{args.ds}_s{args.seed if args.seed is not None else 'all'}{_tag}{_shard_tag}.json"
 
 CONFIGS = {
     "mimic": {
-        "data":      "/ssd-shared/data/mimic/updated/ts_test_dataset_full_maxlen610",
-        "stats":     "/ssd-shared/data/mimic/updated/event_code_stats_full.json",
-        "ckpt_glob": "/ssd-shared/output/labtop/ts_classifier/mimic/clf_dim256_h2_l2_lr0.0003_bs256_rope_seed{seed}_maxlen610_*/best_model.pt",
+        "data":      f"{DATA_ROOT}/mimic/updated/ts_test_dataset_full_maxlen610",
+        "stats":     f"{DATA_ROOT}/mimic/updated/event_code_stats_full.json",
+        "ckpt_glob": f"{OUTPUT_ROOT}/labtop/ts_classifier/mimic/clf_dim256_h2_l2_lr0.0003_bs256_rope_seed{seed}_maxlen610_*/best_model.pt",
     },
     "eicu": {
-        "data":      "/ssd-shared/data/eicu/updated/ts_test_dataset_full_maxlen610",
-        "stats":     "/ssd-shared/data/eicu/updated/event_code_stats_full.json",
-        "ckpt_glob": "/ssd-shared/output/labtop/ts_classifier/eicu/clf_dim256_h2_l2_lr0.0003_bs256_rope_seed{seed}_maxlen610_*/best_model.pt",
+        "data":      f"{DATA_ROOT}/eicu/updated/ts_test_dataset_full_maxlen610",
+        "stats":     f"{DATA_ROOT}/eicu/updated/event_code_stats_full.json",
+        "ckpt_glob": f"{OUTPUT_ROOT}/labtop/ts_classifier/eicu/clf_dim256_h2_l2_lr0.0003_bs256_rope_seed{seed}_maxlen610_*/best_model.pt",
     },
 }
 

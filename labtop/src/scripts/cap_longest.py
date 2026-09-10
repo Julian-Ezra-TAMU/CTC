@@ -2,9 +2,12 @@
 Select the longest-first 6.1M examples from the existing maxlen2048 datasets.
 Reads from ts_{split}_dataset_full_maxlen2048, writes to ts_{split}_dataset_full_trunc2048_cap6M.
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
 from datasets import load_from_disk
 
-BASE = "/ssd-shared/data/mimic/updated"
+BASE = f"{DATA_ROOT}/mimic/updated"
 CAP  = 6_100_000
 
 for split, cap in [("train", CAP), ("val", 0), ("test", 0)]:

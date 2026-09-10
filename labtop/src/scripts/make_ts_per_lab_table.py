@@ -1,8 +1,10 @@
 """Generate per-lab macro-F1 LaTeX table for TSClassifierModel (MIMIC vs eICU, 3 seeds)."""
 import json, numpy as np
 
+import os
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 SEEDS = [0, 20, 42]
-BASE  = "/ssd-shared/output/labtop"
+BASE  = f"{OUTPUT_ROOT}/labtop"
 
 mimic_seeds = [json.load(open(f"{BASE}/ts_per_lab_mimic_s{s}.json"))["mimic"][f"seed{s}"]["per_lab"]
                for s in SEEDS]

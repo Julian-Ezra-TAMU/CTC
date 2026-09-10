@@ -1,5 +1,7 @@
 import sys
 import os
+
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, project_root)
 
@@ -62,8 +64,8 @@ def compute_skip_stats(raw_path, threshold, code_name, out_path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--ckpt",       required=True)
-    parser.add_argument("--data",       default="/ssd-shared/data/mimic/updated/ts_test_dataset_full_trunc2048_cap6M")
-    parser.add_argument("--stats",      default="/ssd-shared/data/mimic/updated/event_code_stats_full.json")
+    parser.add_argument("--data",       default=f"{DATA_ROOT}/mimic/updated/ts_test_dataset_full_trunc2048_cap6M")
+    parser.add_argument("--stats",      default=f"{DATA_ROOT}/mimic/updated/event_code_stats_full.json")
     parser.add_argument("--threshold",  type=float, default=0.8)
     parser.add_argument("--batch-size", type=int,   default=512)
     parser.add_argument("--raw-out",    default="/tmp/skip_raw.parquet", help="save per-sample probs here")

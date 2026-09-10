@@ -1,5 +1,7 @@
 import sys
 import os
+
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, project_root)
 
@@ -9,8 +11,8 @@ import argparse
 from datasets import load_from_disk
 
 DATASET_DIRS = {
-    "mimic": "/ssd-shared/data/mimic/updated",
-    "eicu":  "/ssd-shared/data/eicu/updated",
+    "mimic": f"{DATA_ROOT}/mimic/updated",
+    "eicu":  f"{DATA_ROOT}/eicu/updated",
 }
 
 parser = argparse.ArgumentParser()

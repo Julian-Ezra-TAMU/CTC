@@ -6,7 +6,7 @@ vLLM /v1/completions, parses numeric output, classifies low/normal/high.
 Start vLLM server first (separate terminal):
     export CUDA_VISIBLE_DEVICES=3
     python -m vllm.entrypoints.openai.api_server \\
-        --model /ssd-shared/data/hf_cache/hub/models--Qwen--Qwen2.5-VL-3B-Instruct/snapshots/66285546d2b821cf421d4f5eb2576359d3770cd3 \\
+        --model {DATA_ROOT}/hf_cache/hub/models--Qwen--Qwen2.5-VL-3B-Instruct/snapshots/66285546d2b821cf421d4f5eb2576359d3770cd3 \\
         --served-model-name qwen2.5-vl-3b \\
         --port 8000 --max-model-len 4096 --dtype bfloat16
 
@@ -15,6 +15,10 @@ Usage:
     python scripts/qwen_inference.py --data eicu
     python scripts/qwen_inference.py --data mimic --max-samples 10000  # quick test
 """
+
+import os
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import sys, os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -59,19 +63,19 @@ _DATA_TAG = {
     "mimic": "mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime",
 }
 _ROOTS = {
-    "eicu":  "/ssd-shared/data/eicu",
-    "mimic": "/ssd-shared/data/mimic/3.1",
+    "eicu":  f"{DATA_ROOT}/eicu",
+    "mimic": f"{DATA_ROOT}/mimic/3.1",
 }
 _TOK_ROOTS = {
-    "eicu":  "/ssd-shared/data/eicu",
-    "mimic": "/ssd-shared/data/mimic",
+    "eicu":  f"{DATA_ROOT}/eicu",
+    "mimic": f"{DATA_ROOT}/mimic",
 }
 
 DATA_DIR    = os.path.join(_ROOTS[args.data], _DATA_TAG[args.data])
 SRC_DATASET = os.path.join(DATA_DIR, "qwen_test_prompt_dataset_4096")
-QWEN_TOK    = "/ssd-shared/data/hf_cache/hub/models--Qwen--Qwen2.5-VL-3B-Instruct/snapshots/66285546d2b821cf421d4f5eb2576359d3770cd3"
+QWEN_TOK    = f"{DATA_ROOT}/hf_cache/hub/models--Qwen--Qwen2.5-VL-3B-Instruct/snapshots/66285546d2b821cf421d4f5eb2576359d3770cd3"
 _shard_suffix = f"_shard{args.shard_idx}of{args.num_shards}" if args.num_shards > 1 else ""
-SAVE_JSON   = f"/ssd-shared/output/labtop/qwen_results_{args.data}{_shard_suffix}.json"
+SAVE_JSON   = f"{OUTPUT_ROOT}/labtop/qwen_results_{args.data}{_shard_suffix}.json"
 os.makedirs(os.path.dirname(SAVE_JSON), exist_ok=True)
 
 COMPLETIONS_URL = f"{args.vllm_url}/v1/completions"

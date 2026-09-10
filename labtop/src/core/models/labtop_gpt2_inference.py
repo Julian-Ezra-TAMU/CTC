@@ -12,6 +12,8 @@ from torch.utils.data import Subset
 from transformers import AutoModelForCausalLM, AutoTokenizer
 import torch.nn.functional as F
 from safetensors.torch import load_file
+
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
 class CustomEncoder(json.JSONEncoder):
     def default(self, obj):
         if isinstance(obj, torch.Tensor):
@@ -53,7 +55,7 @@ class Inference:
     def __init__(self, cfg):
         self.cfg = cfg
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.tokenizer = AutoTokenizer.from_pretrained("/ssd-shared/data/mimic/tokenizer_with_ts")
+        self.tokenizer = AutoTokenizer.from_pretrained(f"{DATA_ROOT}/mimic/tokenizer_with_ts")
         self.model = self._load_local_model()
         
     def _load_local_model(self):

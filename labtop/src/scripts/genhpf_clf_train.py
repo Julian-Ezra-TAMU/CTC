@@ -8,6 +8,9 @@ Run:
     python scripts/genhpf_clf_train.py --data eicu --seed 42
     python scripts/genhpf_clf_train.py --data mimic --seed 0
 """
+
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 import sys
 import os
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -40,8 +43,8 @@ _parser.add_argument("--seed", type=int, default=42)
 _args, _ = _parser.parse_known_args()
 
 _DATASET_DIRS = {
-    "mimic": "/ssd-shared/data/mimic/updated",
-    "eicu":  "/ssd-shared/data/eicu/updated",
+    "mimic": f"{DATA_ROOT}/mimic/updated",
+    "eicu":  f"{DATA_ROOT}/eicu/updated",
 }
 _DIR = _DATASET_DIRS[_args.data]
 
@@ -50,7 +53,7 @@ TRAIN_DATA = f"{_DIR}/ts_train_dataset_full_maxlen{_MAXLEN}"
 VAL_DATA   = f"{_DIR}/ts_val_dataset_full_maxlen{_MAXLEN}"
 TEST_DATA  = f"{_DIR}/ts_test_dataset_full_maxlen2048"
 STATS_PATH = f"{_DIR}/event_code_stats_full.json"
-SAVE_BASE  = f"/ssd-shared/output/labtop/genhpf_classifier/{_args.data}"
+SAVE_BASE  = f"{OUTPUT_ROOT}/labtop/genhpf_classifier/{_args.data}"
 
 EMBED_DIM  = 128
 N_HEADS    = 4

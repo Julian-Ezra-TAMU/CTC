@@ -1,5 +1,8 @@
 import sys
 import os
+
+DATA_ROOT = os.environ.get("DATA_ROOT", "./data")
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, project_root)
 
@@ -16,10 +19,10 @@ from sklearn.metrics import f1_score, accuracy_score, confusion_matrix
 from core.data.ts_collate import TSCollator
 from core.models.ts_model import TSClassifierModel
 
-TEST_DATA  = "/ssd-shared/data/mimic/ts_test_dataset"
-STATS_PATH = "/ssd-shared/data/mimic/event_code_stats.json"
-CKPT_PATH  = "/ssd-shared/output/labtop/ts_classifier/clf_dim256_h2_l2_lr0.0003_bs256_20260514_005625/best_model.pt"
-SAVE_JSON  = "/ssd-shared/output/labtop/ts_clf_metrics.json"
+TEST_DATA  = f"{DATA_ROOT}/mimic/ts_test_dataset"
+STATS_PATH = f"{DATA_ROOT}/mimic/event_code_stats.json"
+CKPT_PATH  = f"{OUTPUT_ROOT}/labtop/ts_classifier/clf_dim256_h2_l2_lr0.0003_bs256_20260514_005625/best_model.pt"
+SAVE_JSON  = f"{OUTPUT_ROOT}/labtop/ts_clf_metrics.json"
 
 BATCH_SIZE    = 256
 MAX_SAMPLES   = None

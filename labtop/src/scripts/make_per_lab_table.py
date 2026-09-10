@@ -1,8 +1,10 @@
 """Generate per-lab accuracy table (MIMIC vs eICU, 3 seeds each)."""
 import json, numpy as np
 
+import os
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 SEEDS = [0, 20, 42]
-BASE  = "/ssd-shared/output/labtop"
+BASE  = f"{OUTPUT_ROOT}/labtop"
 
 # ── load all seeds ─────────────────────────────────────────────────────────────
 def load_seeds(ds):

@@ -21,6 +21,7 @@ from core.utils.helpers import get_optimal_num_workers, EarlyStopping
 from transformers import get_scheduler
 from core.data.labtop_gpt2_dataloader import EHRGPTDataLoader, PromptTestDataLoader
 
+OUTPUT_ROOT = os.environ.get("OUTPUT_ROOT", "./output")
 logging.basicConfig(level=logging.WARNING)
 logging.getLogger("accelerate").setLevel(logging.WARNING)
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -122,7 +123,7 @@ class Trainer:
         # -------------------------------
         # Base directory logic (NEW)
         # -------------------------------
-        base_root = "/ssd-shared/output/labtop/trained_models"
+        base_root = f"{OUTPUT_ROOT}/labtop/trained_models"
 
         if "mimic" in self.cfg.data_name.lower():
             base_dir = os.path.join(base_root, "mimic")
