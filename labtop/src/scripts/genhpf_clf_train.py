@@ -165,7 +165,7 @@ def main():
     )
 
     if _IS_MAIN:
-        wandb.init(project="labtop-ts", entity="tamu-stmi",
+        wandb.init(project="ctc-ts", entity=None,
                    name=f"{_args.data}_genhpf_{os.path.basename(save_dir)}",
                    config={
                        "model": "genhpf", "embed_dim": EMBED_DIM, "n_heads": N_HEADS,

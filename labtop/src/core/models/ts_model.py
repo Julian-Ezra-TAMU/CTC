@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from core.models.our_model import TripletCfg, TripletEncoder, TimeAwareRoPE
+from core.models.ctc_encoder import TripletCfg, TripletEncoder, TimeAwareRoPE
 
 
 def _layer_window(layer_idx: int, n_layers: int, window_size, full_attn_every_n: int):

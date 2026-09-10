@@ -167,7 +167,7 @@ def main():
     )
 
     if accelerator.is_main_process:
-        wandb.init(project="labtop-ts",
+        wandb.init(project="ctc-ts",
                    name=f"{_args.data}_{os.path.basename(save_dir)}",
                    config={
             "token_dim": TOKEN_DIM, "n_heads": N_HEADS, "n_layers": N_LAYERS,

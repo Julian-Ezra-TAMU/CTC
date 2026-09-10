@@ -227,8 +227,8 @@ def main():
     )
 
     if is_main:
-        wandb.init(project="labtop-ts",
-                   entity="tamu-stmi",
+        wandb.init(project="ctc-ts",
+                   entity=None,
                    mode="online",
                    name=f"{_args.data}_{os.path.basename(save_dir)}",
                    config={
