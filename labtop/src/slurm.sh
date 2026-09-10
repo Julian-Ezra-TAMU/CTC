@@ -10,7 +10,7 @@ export NCCL_P2P_DISABLE=1
 #   python scripts/merge_shards.py --dir <data_path> --num_shards 8
 
 # ── MIMIC-IV evaluation ───────────────────────────────────────────────
-# python scripts/evaluate.py \
+# python scripts/labtop_gpt2_evaluate.py \
 #     data=mimiciv \
 #     test.model_path=/ssd-shared/output/labtop/trained_models/mimic/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime_4096_seed0_head8_layer12_dim512_20260330_134935 \
 #     data_path=/ssd-shared/data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime \
@@ -18,16 +18,16 @@ export NCCL_P2P_DISABLE=1
 #     test.num_shards=8
 
 # ── eICU evaluation ───────────────────────────────────────────────────
-# python scripts/evaluate.py \
+# python scripts/labtop_gpt2_evaluate.py \
 #     data=eicu \
 #     test.model_path=/ssd-shared/output/labtop/trained_models/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime_4096_seed0_head8_layer12_dim512_20260330_134935 \
 #     data_path=/ssd-shared/data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime \
 #     test.shard_idx=0 \
 #     test.num_shards=8
 
-# ── Our model evaluation ──────────────────────────────────────────────
-# python scripts/ts_direct_clf.py && \
-# python scripts/compare_models.py
+# ── CTC (our model) evaluation ──────────────────────────────────────────
+# python scripts/ts_clf_evaluate.py
+# python scripts/ts_per_lab_eval.py
 
 
 # # ==============================
@@ -43,7 +43,7 @@ export NCCL_P2P_DISABLE=1
 # # RUN
 # # ==============================
 # accelerate launch --num_processes=1 \
-#   scripts/our_train.py \
+#   scripts/labtop_baseline_train.py \
 #   paths.data_path=/ssd-shared/data/eicu \
 #   exp.data_name=eicu \
 #   exp.name=eicu_labtop \
@@ -52,7 +52,7 @@ export NCCL_P2P_DISABLE=1
 #   train.seed=42
 
 # accelerate launch --config_file two_gpu.yaml \
-#   scripts/our_train.py \
+#   scripts/labtop_baseline_train.py \
 #   paths.data_path=/ssd-shared/data/mimic \
 #   exp.data_name=mimiciv \
 #   exp.name=mimic_labtop \
@@ -61,7 +61,7 @@ export NCCL_P2P_DISABLE=1
 #   train.seed=42
 
 # accelerate launch --num_processes=1 \
-#   scripts/our_evaluate.py
+#   scripts/labtop_baseline_evaluate.py
 
 # python scripts/real_test.py && \
 # python scripts/make_ts_dataset.py --test-only
@@ -202,68 +202,69 @@ export NCCL_P2P_DISABLE=1
 #     max_seq_len=4096
 
 # ==============================
-# LABTOP MODEL TRAINING (outlier-filtered datasets)
+# LABTOP BASELINE (GPT-2, text-tokenized) TRAINING (outlier-filtered datasets)
+# See README.md: this is the labtop_gpt2_* pipeline, not our model (CTC).
 # Run one seed at a time. Change train.seed=0|20|42 as needed.
 # ==============================
 
 #eICU — seed 0
-# accelerate launch --config_file two_gpu.yaml scripts/train.py \
+# accelerate launch --config_file two_gpu.yaml scripts/labtop_gpt2_train.py \
 #     data=eicu \
 #     data_name=eicu \
 #     data_path=/ssd-shared/data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime \
 #     train.seed=0
 
 # eICU — seed 20
-# accelerate launch --config_file two_gpu.yaml scripts/train.py \
+# accelerate launch --config_file two_gpu.yaml scripts/labtop_gpt2_train.py \
 #     data=eicu \
 #     data_name=eicu \
 #     data_path=/ssd-shared/data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime \
 #     train.seed=20
 
 # eICU — seed 42
-# accelerate launch --config_file two_gpu.yaml scripts/train.py \
+# accelerate launch --config_file two_gpu.yaml scripts/labtop_gpt2_train.py \
 #     data=eicu \
 #     data_name=eicu \
 #     data_path=/ssd-shared/data/eicu/eicu_lab_medication_infusionDrug_treatment_intakeOutput_microLab_numeric_datetime \
 #     train.seed=42
 
 # MIMIC-IV — seed 0
-# accelerate launch --config_file two_gpu.yaml scripts/train.py \
+# accelerate launch --config_file two_gpu.yaml scripts/labtop_gpt2_train.py \
 #     data=mimiciv \
 #     data_name=mimiciv \
 #     data_path=/ssd-shared/data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime \
 #     train.seed=0
 
 # MIMIC-IV — seed 20
-# accelerate launch --config_file two_gpu.yaml scripts/train.py \
+# accelerate launch --config_file two_gpu.yaml scripts/labtop_gpt2_train.py \
 #     data=mimiciv \
 #     data_name=mimiciv \
 #     data_path=/ssd-shared/data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime \
 #     train.seed=20
 
 # MIMIC-IV — seed 42
-# accelerate launch --config_file two_gpu.yaml scripts/train.py \
+# accelerate launch --config_file two_gpu.yaml scripts/labtop_gpt2_train.py \
 #     data=mimiciv \
 #     data_name=mimiciv \
 #     data_path=/ssd-shared/data/mimic/3.1/mimiciv_labevents_emar_inputevents_procedureevents_microbiologyevents_outputevents_numeric_datetime \
 #     train.seed=42
 
 # HiRID — seed 0
-# accelerate launch --config_file two_gpu.yaml scripts/train.py \
+# accelerate launch --config_file two_gpu.yaml scripts/labtop_gpt2_train.py \
 #     data=hirid \
 #     data_name=hirid \
 #     data_path=/ssd-shared/data/hirid/hirid_observation_tables_pharma_records_numeric_datetime \
 #     train.seed=0
 
 # HiRID — seed 20
-# accelerate launch --config_file two_gpu.yaml scripts/train.py \
+# accelerate launch --config_file two_gpu.yaml scripts/labtop_gpt2_train.py \
 #     data=hirid \
 #     data_name=hirid \
 #     data_path=/ssd-shared/data/hirid/hirid_observation_tables_pharma_records_numeric_datetime \
 #     train.seed=20
 
 # HiRID — seed 42
-# accelerate launch --config_file two_gpu.yaml scripts/train.py \
+# accelerate launch --config_file two_gpu.yaml scripts/labtop_gpt2_train.py \
 #     data=hirid \
 #     data_name=hirid \
 #     data_path=/ssd-shared/data/hirid/hirid_observation_tables_pharma_records_numeric_datetime \
