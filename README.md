@@ -18,12 +18,27 @@ paper's tables and plots.
 
 > **Naming note.** This paper's contribution is **CTC** (`TSClassifierModel`
 > in `core/models/ts_model.py`). **LabTOP** is a *baseline* method from prior
-> work, reimplemented here (`core/models/ctc_encoder.py::LabTOP_TSModel`,
-> trained via `labtop_baseline_train.py`) purely for comparison in
-> `tab:main_results` — it is not our model. This repository's top-level
-> directory is named `labtop/` for historical reasons (it started from the
-> LabTOP baseline's codebase); that name refers to the repository, not to
-> which method is being proposed.
+> work, not our model. This repository's top-level directory is named
+> `labtop/` for historical reasons (it started from the LabTOP baseline's
+> codebase); that name refers to the repository, not to which method is
+> being proposed.
+>
+> **Two LabTOP reproductions exist in this repo** and only one is the
+> version whose numbers appear in `tab:main_results` — resolve this before
+> the final submission:
+> - `labtop_gpt2_train.py` / `labtop_gpt2_evaluate.py` train `LabTOPModel`
+>   (`core/models/labtop_gpt2_model.py`): a pure text-tokenized GPT-2, each
+>   event serialized as a structured text string, no adapter — this matches
+>   the architecture described in the current draft's Baselines section.
+> - `labtop_baseline_train.py` / `labtop_baseline_evaluate.py` train
+>   `LabTOP_TSModel` (`core/models/ctc_encoder.py`): a GPT-2 backbone with a
+>   separate time-series-adapter module injecting a TS embedding at a
+>   special token, matching the *Related Work* section's description of
+>   LabTOP instead.
+>
+> Confirm which checkpoint produced the reported LabTOP row and archive (or
+> clearly mark as an ablation) the other, so a reviewer running the code
+> can't reproduce a different LabTOP number than the one in the table.
 
 ## Repository layout
 
@@ -40,9 +55,14 @@ labtop/src/
 │   │   ├── ts_model.py          # TSClassifierModel: the CTC architecture (this paper)
 │   │   ├── ctc_encoder.py       # shared triplet encoder + time-aware RoPE used by CTC,
 │   │   │                        # plus LabTOP_TSModel: a GPT-2 + time-series-adapter
-│   │   │                        # reimplementation of the LabTOP baseline
-│   │   ├── labtop_baseline_trainer.py    # trainer for the LabTOP baseline
-│   │   ├── labtop_baseline_inference.py  # inference for the LabTOP baseline
+│   │   │                        # variant of the LabTOP baseline
+│   │   ├── labtop_baseline_trainer.py    # trainer for LabTOP_TSModel
+│   │   ├── labtop_baseline_inference.py  # inference for LabTOP_TSModel
+│   │   ├── labtop_gpt2_model.py    # LabTOPModel: pure text-tokenized GPT-2 variant
+│   │   │                           # of the LabTOP baseline (each event as a
+│   │   │                           # structured text string, no TS adapter)
+│   │   ├── labtop_gpt2_trainer.py   # trainer for LabTOPModel
+│   │   ├── labtop_gpt2_inference.py # inference for LabTOPModel
 │   │   └── genhpf_model.py      # GenHPF baseline (bidirectional triplet transformer)
 │   └── utils/
 │       ├── ehr_processor.py     # raw MIMIC-IV / eICU-CRD / HiRID -> event-sequence extraction
@@ -62,7 +82,7 @@ groups:
 | Event sequences → model-ready datasets | `make_hf_datasets.py`, `make_ts_dataset.py`, `make_ts_dataset_balanced.py`, `rebuild_datasets_with_outlier_filter.py`, `cap_longest.py` |
 | Train CTC | `ts_clf_train.py` (single run), `ts_clf_train_multi.py` (multi-seed sweep) |
 | Evaluate CTC | `ts_clf_evaluate.py`, `ts_clf_tune_thresholds.py`, `ts_per_lab_eval.py`, `ts_ablation_eval.py`, `ts_skip_analysis.py` |
-| Baselines | `ts_baselines.py` (Naive, Naive-µ, XGBoost), `xgb_featurized.py` (featurized XGBoost), `genhpf_clf_train.py` (GenHPF), `labtop_baseline_train.py` + `labtop_baseline_evaluate.py` (LabTOP: trains/runs the GPT-2 + time-series-adapter reimplementation, `core/models/ctc_encoder.py::LabTOP_TSModel`) + `labtop_clf_metrics.py` (thresholds LabTOP's generated values into low/normal/high against the same reference ranges used everywhere else), `make_qwen_prompts.py` + `qwen_inference.py` + `merge_qwen_shards.py` (zero-shot Qwen2.5-VL) |
+| Baselines | `ts_baselines.py` (Naive, Naive-µ, XGBoost), `xgb_featurized.py` (featurized XGBoost), `genhpf_clf_train.py` (GenHPF), **two** LabTOP reproductions — see note below — plus `labtop_clf_metrics.py` (thresholds whichever LabTOP run's generated values into low/normal/high against the same reference ranges used everywhere else), `make_qwen_prompts.py` + `qwen_inference.py` + `merge_qwen_shards.py` (zero-shot Qwen2.5-VL) |
 | Distributed-eval merging | `merge_shards.py`, `merge_eval_shards.py` |
 | Analysis used in the paper | `run_inference.py` (rich per-example inference dump), `probe_interactions.py` (lab-to-lab perturbation analysis), `analysis_experiments.py`, `attention_feature_importance.py`, `codraw_frequency.py`, `horizon_experiment.py` / `horizon_matrix.py` (prediction-horizon sweep) |
 | Tables & figures | `make_per_lab_table.py`, `make_ts_per_lab_table.py`, `make_baseline_per_lab_table.py`, `plot_attn_heatmap.py`, `plot_probe_heatmap.py`, `plot_pipeline_detail.py`, `plot_counterfactual.py` |
