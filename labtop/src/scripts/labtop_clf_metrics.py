@@ -116,7 +116,7 @@ def severity(value, rng, sex):
     return 0 if value < low else (2 if value > high else 1)
 
 
-SAVE_DIR = "/ssd-shared/julian_output/labtop"
+SAVE_DIR = "/ssd-shared/output/labtop"
 
 
 def run_eval(results_path, name_to_range, is_eicu=False):
@@ -229,14 +229,14 @@ def main():
     is_eicu = args.data == "eicu"
     if is_eicu:
         name_to_range = _build_lookup(EICU_REFERENCE_RANGES, _EICU_ALIASES)
-        results_base  = "/ssd-shared/julian_output/labtop/evaluation/results/eicu_{seed}/results.json"
-        save_base     = "/ssd-shared/julian_output/labtop/eicu_clf_metrics_seed{seed}.json"
-        summary_path  = "/ssd-shared/julian_output/labtop/eicu_clf_metrics_summary.json"
+        results_base  = "/ssd-shared/output/labtop/evaluation/results/eicu_{seed}/results.json"
+        save_base     = "/ssd-shared/output/labtop/eicu_clf_metrics_seed{seed}.json"
+        summary_path  = "/ssd-shared/output/labtop/eicu_clf_metrics_summary.json"
     else:
         name_to_range = _build_lookup(REFERENCE_RANGES, _MIMIC_ALIASES)
-        results_base  = "/ssd-shared/julian_output/labtop/evaluation/results/mimic_{seed}/results.json"
-        save_base     = "/ssd-shared/julian_output/labtop/mimic_clf_metrics_seed{seed}.json"
-        summary_path  = "/ssd-shared/julian_output/labtop/mimic_clf_metrics_summary.json"
+        results_base  = "/ssd-shared/output/labtop/evaluation/results/mimic_{seed}/results.json"
+        save_base     = "/ssd-shared/output/labtop/mimic_clf_metrics_seed{seed}.json"
+        summary_path  = "/ssd-shared/output/labtop/mimic_clf_metrics_summary.json"
 
     all_macro, all_weighted, all_acc = [], [], []
 

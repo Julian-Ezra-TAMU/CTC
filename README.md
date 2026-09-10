@@ -1,80 +1,136 @@
-# LabTOP: A Unified Model for Lab Test Outcome Prediction on Eletronic Health Records
+# CTC: Causal Temporal Classifier for Lab Test Abnormality Prediction
 
-**🏆 [LabTOP](https://arxiv.org/abs/2502.14259) was awarded the [CHIL 2025](https://chil.ahli.cc/papers/) Best Paper Award in Track 2: Applications & Practice!**
+Code for reproducing the results in the submission. Given a patient's
+heterogeneous EHR event stream up to the moment a lab is drawn, the model
+predicts whether the result will be **low / normal / high**.
 
-> Lab tests are fundamental for diagnosing diseases and monitoring patient conditions. However, frequent testing can be burdensome for patients, and test results may not always be immediately available. 
-To address these challenges, we propose LabTOP, a unified model that predicts lab test outcomes by leveraging autoregressive generative modeling approach on EHR data.
-Unlike conventional methods that estimate only a subset of lab tests or classify discrete value ranges, LabTOP performs continuous numerical predictions for a diverse range of lab items.
-We evaluate LabTOP on three publicly available EHR datasets, and demonstrate that it outperforms existing methods, including traditional machine learning models and state-of-the-art large language models.
-We also conduct extensive ablation studies to confirm the effectiveness of our design choices.
-We believe that LabTOP will serve as an accurate and generalizable framework for lab test outcome prediction, with potential applications in clinical decision support and early detection of critical conditions.
+Each clinical event (a lab result, medication, vital sign, procedure, or
+demographic fact) is encoded as a single `(code, numeric value, timestamp)`
+triplet. A masked query triplet for the target lab is appended to the end of
+the sequence, and a compact causal transformer (~2M parameters) predicts its
+severity class. Two context lengths are evaluated: a 610-event full-attention
+variant and a 2,048-event variant using hybrid windowed attention.
 
+This repository also includes the five baselines evaluated in the paper
+(Naive, Naive-mean, XGBoost, GenHPF, LabTOP, and a zero-shot Qwen2.5-VL
+vision-language baseline) and the analysis/figure scripts used to produce the
+paper's tables and plots.
 
+## Repository layout
 
-
-![Training_and_Inference_Overview](https://github.com/sujeongim/LabTOP/blob/main/training_inference.png)
-
-
-
-
-## Prerequisites
-- [Miniconda](https://docs.conda.io/en/latest/miniconda.html) or [Anaconda](https://www.anaconda.com/products/distribution) installed.
-- `git` to clone the repository.
-- A terminal (e.g., Bash, PowerShell, or Command Prompt).
-- Raw EHR dataset ([MIMIC-IV](https://physionet.org/content/mimiciv/3.1/), [eICU](https://physionet.org/content/eicu-crd/2.0/), [HiRID](https://physionet.org/content/hirid/1.1.1/))
-  
-## Setup Instructions
-
-### 1. Clone the Repository
-```bash
-git clone https://github.com/sjim/labtop.git
-cd LabTOP
+```
+labtop/src/
+├── core/
+│   ├── data/
+│   │   ├── ts_collate.py        # collates raw event lists into padded batches
+│   │   │                        # for the classifier (severity labels, masks, RoPE times)
+│   │   ├── reference_ranges.py  # clinical low/high reference ranges per analyte
+│   │   └── dataset.py           # legacy dataset classes used by core/utils/helpers.py
+│   ├── models/
+│   │   ├── ts_model.py          # TSClassifierModel: the CTC architecture (this paper)
+│   │   ├── our_model.py         # shared triplet encoder + time-aware RoPE
+│   │   └── genhpf_model.py      # GenHPF baseline (bidirectional triplet transformer)
+│   └── utils/
+│       ├── ehr_processor.py     # raw MIMIC-IV / eICU-CRD / HiRID -> event-sequence extraction
+│       ├── feature.py           # per-dataset schema definitions (tables, code maps)
+│       └── helpers.py           # tokenizer / time utilities used by ehr_processor.py
+├── config/                      # Hydra configs for the preprocessing pipeline
+└── scripts/                     # all entry points; see below
 ```
 
-### 2. Create the Conda Environment
-Create the Conda environment:
+Everything under `labtop/src/scripts/` is a standalone entry point invoked as
+`python scripts/<name>.py [args]` from `labtop/src/`. They fall into a few
+groups:
+
+| Purpose | Scripts |
+|---|---|
+| Raw data → event sequences | `preprocess.py` |
+| Event sequences → model-ready datasets | `make_hf_datasets.py`, `make_ts_dataset.py`, `make_ts_dataset_balanced.py`, `rebuild_datasets_with_outlier_filter.py`, `cap_longest.py` |
+| Train CTC | `ts_clf_train.py` (single run), `ts_clf_train_multi.py` (multi-seed sweep) |
+| Evaluate CTC | `ts_clf_evaluate.py`, `ts_clf_tune_thresholds.py`, `ts_per_lab_eval.py`, `ts_ablation_eval.py`, `ts_skip_analysis.py` |
+| Baselines | `ts_baselines.py` (Naive, Naive-µ, XGBoost), `xgb_featurized.py` (featurized XGBoost), `genhpf_clf_train.py` (GenHPF), `labtop_clf_metrics.py` (LabTOP, thresholded), `make_qwen_prompts.py` + `qwen_inference.py` + `merge_qwen_shards.py` (zero-shot Qwen2.5-VL) |
+| Distributed-eval merging | `merge_shards.py`, `merge_eval_shards.py` |
+| Analysis used in the paper | `run_inference.py` (rich per-example inference dump), `probe_interactions.py` (lab-to-lab perturbation analysis), `analysis_experiments.py`, `attention_feature_importance.py`, `codraw_frequency.py`, `horizon_experiment.py` / `horizon_matrix.py` (prediction-horizon sweep) |
+| Tables & figures | `make_per_lab_table.py`, `make_ts_per_lab_table.py`, `make_baseline_per_lab_table.py`, `plot_attn_heatmap.py`, `plot_probe_heatmap.py`, `plot_pipeline_detail.py`, `plot_counterfactual.py` |
+| Cluster launch example | `train_eicu_clf.sh` |
+
+Scripts from an earlier regression-based prototype (a GPT-style autoregressive
+value predictor, superseded by the classification formulation used in the
+paper) were moved to `archive/` rather than deleted, to preserve history
+without cluttering the reviewed codebase. `archive/` is git-ignored and not
+part of this submission.
+
+## Setup
+
 ```bash
-conda env create -n labtop
+conda env create -f environment.yml   # creates the "labtop" env, Python 3.10
 conda activate labtop
-python3 -m pip install torch torchvision torchaudio
-```
-### 3. Install all dependencies
-```
-conda env create -f environment.yml
 ```
 
-### 4. Preprocess
-```
-cd labtop/src
-```
-```
-python scripts/preprocess.py data=mimiciv data_path="path_of_raw_dataset" dest_path=../data/mimiciv
-```
-```
-python scripts/preprocess.py data=eicu data_path="path_of_raw_dataset" dest_path=../data/eicu
-```
-```
-python scripts/preprocess.py data=hirid data_path="path_of_raw_dataset" dest_path=../data/hirid
+Data paths default to `/ssd-shared/data/{mimic,eicu}` and output paths to
+`/ssd-shared/output/labtop/...` throughout the scripts — these are placeholder
+defaults from our compute environment. Override them with each script's CLI
+flags, or edit the `_DIRS` / path constants at the top of a script, to point
+at your own storage layout. Raw data access requires credentialed access to
+[MIMIC-IV](https://physionet.org/content/mimiciv/3.1/),
+[eICU-CRD](https://physionet.org/content/eicu-crd/2.0/), and, for the
+ablation in the appendix, [HiRID](https://physionet.org/content/hirid/1.1.1/).
+
+## Pipeline
+
+All commands are run from `labtop/src/`.
+
+**1. Raw EHR → event sequences** (Hydra-configured; see `config/data/*.yaml`):
+
+```bash
+python scripts/preprocess.py data=mimiciv data_path=<raw_mimic_path> dest_path=<out_path>
+python scripts/preprocess.py data=eicu    data_path=<raw_eicu_path>  dest_path=<out_path>
 ```
 
-### 5. Train
-```
-python scripts/train.py data=mimiciv data_path=../data/mimiciv
+**2. Event sequences → classifier-ready datasets** (per-draw triplet sequences
+with masked target queries, at a given context length):
+
+```bash
+python scripts/make_hf_datasets.py --data mimic
+python scripts/make_ts_dataset.py  --data mimic --max-seq-len 2048 --truncate
 ```
 
-### 5. Evaluate
+**3. Train CTC:**
+
+```bash
+# CTC-610, full causal attention
+python scripts/ts_clf_train.py --data mimic --max-seq-len 610
+
+# CTC-2048, hybrid windowed attention
+python scripts/ts_clf_train.py --data mimic --max-seq-len 2048 \
+    --window-size 512 --full-attn-every-n 2
 ```
-python scripts/evaluate.py data=mimiciv data_path=../data/mimiciv
+
+Run with `--data eicu` for the eICU-CRD cohort. `ts_clf_train_multi.py` wraps
+the same training loop across multiple seeds for the variance-reported
+results in the paper.
+
+**4. Evaluate:**
+
+```bash
+python scripts/ts_clf_evaluate.py  --ckpt <path/to/best_model.pt> --data mimic
+python scripts/ts_per_lab_eval.py  --ckpt <path/to/best_model.pt> --data mimic
 ```
----
+
+`ts_ablation_eval.py` reproduces the long-context subpopulation comparison
+(Table on patients with ≥1,750 events); `ts_skip_analysis.py` and
+`horizon_experiment.py` reproduce the two additional robustness analyses
+described in the paper.
+
+**5. Baselines** — each baseline has its own training/eval script listed in
+the table above; all share the same train/val/test splits and severity
+labels via `core/data/ts_collate.py` and `core/data/reference_ranges.py`.
+
+**6. Figures** — `plot_attn_heatmap.py`, `plot_probe_heatmap.py`,
+`plot_pipeline_detail.py`, and `plot_counterfactual.py` are self-contained
+(they take a checkpoint or a hardcoded illustrative example and write
+`.png`/`.pdf` directly); run with `-h` for options.
+
 ## Citation
 
-Feel free to cite us if you like LabTOP.
-
-```bibtex
-@article{im2025labtop,
-  title={LabTOP: A Unified Model for Lab Test Outcome Prediction on Electronic Health Records},
-  author={Im, Sujeong and Oh, Jungwoo and Choi, Edward},
-  journal={arXiv preprint arXiv:2502.14259},
-  year={2025}
-}
+Citation withheld for double-blind review.

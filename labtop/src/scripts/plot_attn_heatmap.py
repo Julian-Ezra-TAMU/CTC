@@ -10,9 +10,9 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.colors import LinearSegmentedColormap
 
-MIMIC_JSON = "/ssd-shared/julian_output/labtop/attn_importance_mimic_s0.json"
-OUT_PNG    = "/home/julian_ezra/Labtop_modified/attn_heatmap.png"
-OUT_PDF    = "/home/julian_ezra/Labtop_modified/attn_heatmap.pdf"
+MIMIC_JSON = "/ssd-shared/output/labtop/attn_importance_mimic_s0.json"
+OUT_PNG    = "/path/to/repo/attn_heatmap.png"
+OUT_PDF    = "/path/to/repo/attn_heatmap.pdf"
 
 # ── lab groups with display names ─────────────────────────────────────────────
 GROUPS = [

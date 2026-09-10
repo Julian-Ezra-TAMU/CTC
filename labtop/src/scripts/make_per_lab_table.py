@@ -2,7 +2,7 @@
 import json, numpy as np
 
 SEEDS = [0, 20, 42]
-BASE  = "/ssd-shared/julian_output/labtop"
+BASE  = "/ssd-shared/output/labtop"
 
 # ── load all seeds ─────────────────────────────────────────────────────────────
 def load_seeds(ds):

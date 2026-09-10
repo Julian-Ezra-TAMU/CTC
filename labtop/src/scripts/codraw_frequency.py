@@ -18,8 +18,8 @@ from tqdm import tqdm
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data",  default="/ssd-shared/julian_data/mimic/updated/ts_train_dataset_full_maxlen2048")
-    parser.add_argument("--stats", default="/ssd-shared/julian_data/mimic/updated/event_code_stats_full.json")
+    parser.add_argument("--data",  default="/ssd-shared/data/mimic/updated/ts_train_dataset_full_maxlen2048")
+    parser.add_argument("--stats", default="/ssd-shared/data/mimic/updated/event_code_stats_full.json")
     parser.add_argument("--out",   default="/tmp/codraw_freq.parquet")
     parser.add_argument("--max-examples", type=int, default=500000,
                         help="Cap training examples to scan (for speed)")

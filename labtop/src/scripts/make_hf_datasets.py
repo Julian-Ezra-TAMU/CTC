@@ -61,7 +61,7 @@ from core.data.reference_ranges import lookup as _rr_lookup, lookup_eicu as _rr_
 # PATHS
 # =========================================================
 BASE_SRC = (
-    "/ssd-shared/julian_data/mimic/3.1/"
+    "/ssd-shared/data/mimic/3.1/"
     "mimiciv_labevents_emar_inputevents_procedureevents_"
     "microbiologyevents_outputevents_numeric_datetime"
 )
@@ -69,9 +69,9 @@ TRAIN_SRC = BASE_SRC + "/train_dataset_4096"
 VAL_SRC   = BASE_SRC + "/valid_dataset_4096"
 TEST_SRC  = BASE_SRC + "/test_prompt_dataset_4096"
 
-TOKENIZER_PATH = "/ssd-shared/julian_data/mimic/tokenizer_with_ts"
+TOKENIZER_PATH = "/ssd-shared/data/mimic/tokenizer_with_ts"
 
-OUT_DIR       = "/ssd-shared/julian_data/mimic/updated"
+OUT_DIR       = "/ssd-shared/data/mimic/updated"
 STATS_PATH    = OUT_DIR + "/event_code_stats.json"
 TRAIN_OUT     = OUT_DIR + "/train_hf"
 VAL_OUT       = OUT_DIR + "/val_hf"
@@ -181,12 +181,12 @@ EICU_LAB_MAP = {
 # DATASET CONFIGS
 # =========================================================
 _MIMIC_BASE = (
-    "/ssd-shared/julian_data/mimic/3.1/"
+    "/ssd-shared/data/mimic/3.1/"
     "mimiciv_labevents_emar_inputevents_procedureevents_"
     "microbiologyevents_outputevents_numeric_datetime"
 )
 _EICU_BASE = (
-    "/ssd-shared/julian_data/eicu/"
+    "/ssd-shared/data/eicu/"
     "eicu_lab_medication_infusionDrug_treatment_intakeOutput_"
     "microLab_numeric_datetime"
 )
@@ -196,8 +196,8 @@ DATASET_CONFIGS = {
         "train_src":      _MIMIC_BASE + "/train_dataset_4096",
         "val_src":        _MIMIC_BASE + "/valid_dataset_4096",
         "test_src":       _MIMIC_BASE + "/test_prompt_dataset_4096",
-        "tokenizer":      "/ssd-shared/julian_data/mimic/tokenizer_with_ts",
-        "out_dir":        "/ssd-shared/julian_data/mimic/updated",
+        "tokenizer":      "/ssd-shared/data/mimic/tokenizer_with_ts",
+        "out_dir":        "/ssd-shared/data/mimic/updated",
         "lab_event_type": "labevents",
         "lab_map":        LAB_MAP,
         "lab_aliases":    {},
@@ -209,8 +209,8 @@ DATASET_CONFIGS = {
         "train_src":      _EICU_BASE + "/train_dataset_4096",
         "val_src":        _EICU_BASE + "/valid_dataset_4096",
         "test_src":       _EICU_BASE + "/test_prompt_dataset_4096",
-        "tokenizer":      "/ssd-shared/julian_data/eicu/tokenizer_with_ts",
-        "out_dir":        "/ssd-shared/julian_data/eicu/updated",
+        "tokenizer":      "/ssd-shared/data/eicu/tokenizer_with_ts",
+        "out_dir":        "/ssd-shared/data/eicu/updated",
         "lab_event_type": "lab",
         "lab_map":        EICU_LAB_MAP,
         "lab_aliases":    {"lymphs": "lymphocytes"},

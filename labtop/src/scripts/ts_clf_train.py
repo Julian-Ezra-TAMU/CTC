@@ -47,8 +47,8 @@ _parser.add_argument("--src-seq-len", type=int, default=4096,
 _args, _ = _parser.parse_known_args()
 
 _DATASET_DIRS = {
-    "mimic": "/ssd-shared/julian_data/mimic/updated",
-    "eicu":  "/ssd-shared/julian_data/eicu/updated",
+    "mimic": "/ssd-shared/data/mimic/updated",
+    "eicu":  "/ssd-shared/data/eicu/updated",
 }
 _seq_tag = f"_{_args.src_seq_len}" if _args.src_seq_len != 4096 else ""
 _DIR = _DATASET_DIRS[_args.data] + _seq_tag
@@ -59,7 +59,7 @@ TRAIN_DATA  = f"{_DIR}/ts_train_dataset{_full_tag}{_maxlen_tag}"
 VAL_DATA    = f"{_DIR}/ts_val_dataset{_full_tag}{_maxlen_tag}"
 TEST_DATA   = f"{_DIR}/ts_test_dataset{_full_tag}{_maxlen_tag}"
 STATS_PATH  = f"{_DIR}/event_code_stats{_full_tag}.json"
-SAVE_BASE   = f"/ssd-shared/julian_output/labtop/ts_classifier/{_args.data}"
+SAVE_BASE   = f"/ssd-shared/output/labtop/ts_classifier/{_args.data}"
 
 TOKEN_DIM   = 256
 N_HEADS     = 2

@@ -20,7 +20,7 @@ _p.add_argument("--bootstrap-n",    type=int, default=1000,
                 help="Bootstrap iterations for CI (0 = skip)")
 args = _p.parse_args()
 
-IN_DIR   = "/ssd-shared/julian_output/labtop"
+IN_DIR   = "/ssd-shared/output/labtop"
 OUT_JSON = os.path.join(IN_DIR, f"qwen_results_{args.data}.json")
 OUT_NPZ  = os.path.join(IN_DIR, f"qwen_results_{args.data}_preds.npz")
 

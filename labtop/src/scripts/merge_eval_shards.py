@@ -22,7 +22,7 @@ parser.add_argument("--seed",    default="0")
 parser.add_argument("--out",     default=None)
 args = parser.parse_args()
 
-OUT_DIR = "/ssd-shared/julian_output/labtop"
+OUT_DIR = "/ssd-shared/output/labtop"
 
 def load_and_merge(tag):
     # Try sharded files first, fall back to single file

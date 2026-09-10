@@ -4,7 +4,7 @@ Reads from ts_{split}_dataset_full_maxlen2048, writes to ts_{split}_dataset_full
 """
 from datasets import load_from_disk
 
-BASE = "/ssd-shared/julian_data/mimic/updated"
+BASE = "/ssd-shared/data/mimic/updated"
 CAP  = 6_100_000
 
 for split, cap in [("train", CAP), ("val", 0), ("test", 0)]:

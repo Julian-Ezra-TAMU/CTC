@@ -40,8 +40,8 @@ parser.add_argument("--seed",        type=int, default=42)
 args = parser.parse_args()
 
 DIRS = {
-    "mimic": "/ssd-shared/julian_data/mimic/updated",
-    "eicu":  "/ssd-shared/julian_data/eicu/updated",
+    "mimic": "/ssd-shared/data/mimic/updated",
+    "eicu":  "/ssd-shared/data/eicu/updated",
 }
 DIR        = DIRS[args.data]
 STATS_PATH = f"{DIR}/event_code_stats_full.json"

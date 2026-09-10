@@ -30,18 +30,18 @@ SEED   = 0
 
 CONFIGS = {
     "mimic": {
-        "data":      "/ssd-shared/julian_data/mimic/updated/ts_test_dataset_full_maxlen610",
-        "stats":     "/ssd-shared/julian_data/mimic/updated/event_code_stats_full.json",
-        "ckpt_glob": "/ssd-shared/julian_output/labtop/ts_classifier/mimic/clf_dim256_h2_l2_lr0.0003_bs256_rope_seed0_maxlen610_*/best_model.pt",
+        "data":      "/ssd-shared/data/mimic/updated/ts_test_dataset_full_maxlen610",
+        "stats":     "/ssd-shared/data/mimic/updated/event_code_stats_full.json",
+        "ckpt_glob": "/ssd-shared/output/labtop/ts_classifier/mimic/clf_dim256_h2_l2_lr0.0003_bs256_rope_seed0_maxlen610_*/best_model.pt",
     },
     "eicu": {
-        "data":      "/ssd-shared/julian_data/eicu/updated/ts_test_dataset_full_maxlen610",
-        "stats":     "/ssd-shared/julian_data/eicu/updated/event_code_stats_full.json",
-        "ckpt_glob": "/ssd-shared/julian_output/labtop/ts_classifier/eicu/clf_dim256_h2_l2_lr0.0003_bs256_rope_seed0_maxlen610_*/best_model.pt",
+        "data":      "/ssd-shared/data/eicu/updated/ts_test_dataset_full_maxlen610",
+        "stats":     "/ssd-shared/data/eicu/updated/event_code_stats_full.json",
+        "ckpt_glob": "/ssd-shared/output/labtop/ts_classifier/eicu/clf_dim256_h2_l2_lr0.0003_bs256_rope_seed0_maxlen610_*/best_model.pt",
     },
 }
 
-SAVE = f"/ssd-shared/julian_output/labtop/attn_importance_{args.ds}_s0.json"
+SAVE = f"/ssd-shared/output/labtop/attn_importance_{args.ds}_s0.json"
 
 # ── load model ────────────────────────────────────────────────────────────────
 cfg = CONFIGS[args.ds]

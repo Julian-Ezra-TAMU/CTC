@@ -34,13 +34,13 @@ _p.add_argument("--xgb-max-train", type=int, default=300_000,
 args = _p.parse_args()
 
 # ── paths ─────────────────────────────────────────────────────────────────────
-_DIRS = {"eicu": "/ssd-shared/julian_data/eicu/updated",
-         "mimic": "/ssd-shared/julian_data/mimic/updated"}
+_DIRS = {"eicu": "/ssd-shared/data/eicu/updated",
+         "mimic": "/ssd-shared/data/mimic/updated"}
 DIR        = _DIRS[args.data]
 TRAIN_DATA = f"{DIR}/ts_train_dataset_full_maxlen610"
 TEST_DATA  = f"{DIR}/ts_test_dataset_full_maxlen610"
 STATS_PATH = f"{DIR}/event_code_stats_full.json"
-SAVE_JSON  = f"/ssd-shared/julian_output/labtop/baselines_{args.data}_s{args.seed}.json"
+SAVE_JSON  = f"/ssd-shared/output/labtop/baselines_{args.data}_s{args.seed}.json"
 os.makedirs(os.path.dirname(SAVE_JSON), exist_ok=True)
 
 CODE_ID_RNG = build_code_id_ranges(STATS_PATH, args.data)
@@ -117,7 +117,7 @@ def _extract_feat(codes_slice, vals_slice) -> np.ndarray:
 # Build per-lab training arrays for XGBoost (with scan checkpoint)
 # ─────────────────────────────────────────────────────────────────────────────
 import pickle
-SCAN_CKPT = f"/ssd-shared/julian_output/labtop/xgb_scan_{args.data}_full.pkl"
+SCAN_CKPT = f"/ssd-shared/output/labtop/xgb_scan_{args.data}_full.pkl"
 
 if os.path.exists(SCAN_CKPT):
     print(f"\n[XGBoost] loading scan checkpoint: {SCAN_CKPT}")

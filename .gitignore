@@ -30,3 +30,5 @@ wandb/
 *.tex
 attn_data.json
 make_progress_slides.py
+# archived / superseded code (kept locally, not shipped)
+archive/

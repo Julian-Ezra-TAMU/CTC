@@ -82,8 +82,8 @@ def extract_context_features(batch, target_code_tensor, stats_map):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--ckpt",       required=True)
-    parser.add_argument("--data",       default="/ssd-shared/julian_data/mimic/updated/ts_test_dataset_full_maxlen2048")
-    parser.add_argument("--stats",      default="/ssd-shared/julian_data/mimic/updated/event_code_stats_full.json")
+    parser.add_argument("--data",       default="/ssd-shared/data/mimic/updated/ts_test_dataset_full_maxlen2048")
+    parser.add_argument("--stats",      default="/ssd-shared/data/mimic/updated/event_code_stats_full.json")
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--out",        default="/tmp/inference_rich.parquet")
     parser.add_argument("--gpu",        type=int, default=0)

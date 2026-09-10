@@ -73,8 +73,8 @@ _parser.add_argument("--no-pos", action="store_true",
 _args, _ = _parser.parse_known_args()
 
 _DATASET_DIRS = {
-    "mimic": "/ssd-shared/julian_data/mimic/updated",
-    "eicu":  "/ssd-shared/julian_data/eicu/updated",
+    "mimic": "/ssd-shared/data/mimic/updated",
+    "eicu":  "/ssd-shared/data/eicu/updated",
 }
 _seq_tag      = f"_{_args.src_seq_len}" if _args.src_seq_len != 4096 else ""
 _DIR          = _DATASET_DIRS[_args.data] + _seq_tag
@@ -95,7 +95,7 @@ TRAIN_DATA  = f"{_DIR}/ts_train_dataset{_full_tag}{_ds_len_tag}{_balanced_tag}{_
 VAL_DATA    = f"{_DIR}/ts_val_dataset{_full_tag}{_ds_len_tag}{_balanced_tag}{_frac_tag}"
 TEST_DATA   = f"{_DIR}/ts_test_dataset{_full_tag}{_ds_len_tag}{_balanced_tag}{_frac_tag}"
 STATS_PATH  = f"{_DIR}/event_code_stats{_full_tag}.json"
-SAVE_BASE   = f"/ssd-shared/julian_output/labtop/ts_classifier/{_args.data}"
+SAVE_BASE   = f"/ssd-shared/output/labtop/ts_classifier/{_args.data}"
 
 TOKEN_DIM   = _args.token_dim
 N_HEADS     = _args.n_heads

@@ -29,8 +29,8 @@ exp:
   name: labtop
   data_name: mimiciv
 paths:
-  data_path: /ssd-shared/julian_data/mimic
-  save_dir: /ssd-shared/julian_output/labtop/trained_models/${exp.data_name}/Our_model/${train.batch_size}_lr${train.lr}_seed${train.seed}_${now:%Y%m%d_%H%M%S}
+  data_path: /ssd-shared/data/mimic
+  save_dir: /ssd-shared/output/labtop/trained_models/${exp.data_name}/Our_model/${train.batch_size}_lr${train.lr}_seed${train.seed}_${now:%Y%m%d_%H%M%S}
   train_data: ${paths.data_path}/final_train_dataset
   val_data: ${paths.data_path}/final_val_dataset
   tokenizer: ${paths.data_path}/tokenizer_with_ts

@@ -9,8 +9,8 @@ import argparse
 from datasets import load_from_disk
 
 DATASET_DIRS = {
-    "mimic": "/ssd-shared/julian_data/mimic/updated",
-    "eicu":  "/ssd-shared/julian_data/eicu/updated",
+    "mimic": "/ssd-shared/data/mimic/updated",
+    "eicu":  "/ssd-shared/data/eicu/updated",
 }
 
 parser = argparse.ArgumentParser()

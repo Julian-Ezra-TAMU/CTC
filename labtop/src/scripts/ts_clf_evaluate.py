@@ -16,10 +16,10 @@ from sklearn.metrics import f1_score, accuracy_score, confusion_matrix
 from core.data.ts_collate import TSCollator
 from core.models.ts_model import TSClassifierModel
 
-TEST_DATA  = "/ssd-shared/julian_data/mimic/ts_test_dataset"
-STATS_PATH = "/ssd-shared/julian_data/mimic/event_code_stats.json"
-CKPT_PATH  = "/ssd-shared/julian_output/labtop/ts_classifier/clf_dim256_h2_l2_lr0.0003_bs256_20260514_005625/best_model.pt"
-SAVE_JSON  = "/ssd-shared/julian_output/labtop/ts_clf_metrics.json"
+TEST_DATA  = "/ssd-shared/data/mimic/ts_test_dataset"
+STATS_PATH = "/ssd-shared/data/mimic/event_code_stats.json"
+CKPT_PATH  = "/ssd-shared/output/labtop/ts_classifier/clf_dim256_h2_l2_lr0.0003_bs256_20260514_005625/best_model.pt"
+SAVE_JSON  = "/ssd-shared/output/labtop/ts_clf_metrics.json"
 
 BATCH_SIZE    = 256
 MAX_SAMPLES   = None

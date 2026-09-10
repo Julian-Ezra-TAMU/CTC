@@ -9,7 +9,7 @@ Usage:
 import json, numpy as np
 
 SEEDS = [0, 20, 42]
-BASE  = "/ssd-shared/julian_output/labtop"
+BASE  = "/ssd-shared/output/labtop"
 
 # ── load baseline JSONs ────────────────────────────────────────────────────────
 def load_baseline(ds):

@@ -7,9 +7,9 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 from matplotlib.patches import Patch
 
-JSON_PATH = "/ssd-shared/julian_output/labtop/probe_interactions_mimic.json"
-OUT_PNG = "/ssd-shared/julian_output/labtop/probe_heatmap.png"
-OUT_PDF = "/ssd-shared/julian_output/labtop/probe_heatmap.pdf"
+JSON_PATH = "/ssd-shared/output/labtop/probe_interactions_mimic.json"
+OUT_PNG = "/ssd-shared/output/labtop/probe_heatmap.png"
+OUT_PDF = "/ssd-shared/output/labtop/probe_heatmap.pdf"
 
 with open(JSON_PATH) as f:
     data = json.load(f)["lab_to_lab"]

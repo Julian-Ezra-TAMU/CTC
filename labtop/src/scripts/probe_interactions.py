@@ -42,14 +42,14 @@ CLASS_NAMES = ["low", "normal", "high"]
 
 # ── paths ─────────────────────────────────────────────────────────────────────
 _DIRS = {
-    "mimic": "/ssd-shared/julian_data/mimic/updated",
-    "eicu":  "/ssd-shared/julian_data/eicu/updated",
+    "mimic": "/ssd-shared/data/mimic/updated",
+    "eicu":  "/ssd-shared/data/eicu/updated",
 }
 DIR        = _DIRS[args.data]
 TEST_DATA  = f"{DIR}/ts_test_dataset_full_maxlen2048"
 STATS_PATH = f"{DIR}/event_code_stats_full.json"
-CKPT_BASE  = f"/ssd-shared/julian_output/labtop/ts_classifier/{args.data}"
-SAVE_JSON  = f"/ssd-shared/julian_output/labtop/probe_interactions_{args.data}.json"
+CKPT_BASE  = f"/ssd-shared/output/labtop/ts_classifier/{args.data}"
+SAVE_JSON  = f"/ssd-shared/output/labtop/probe_interactions_{args.data}.json"
 os.makedirs(os.path.dirname(SAVE_JSON), exist_ok=True)
 
 # ── auto-detect checkpoint ────────────────────────────────────────────────────

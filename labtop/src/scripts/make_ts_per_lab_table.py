@@ -2,7 +2,7 @@
 import json, numpy as np
 
 SEEDS = [0, 20, 42]
-BASE  = "/ssd-shared/julian_output/labtop"
+BASE  = "/ssd-shared/output/labtop"
 
 mimic_seeds = [json.load(open(f"{BASE}/ts_per_lab_mimic_s{s}.json"))["mimic"][f"seed{s}"]["per_lab"]
                for s in SEEDS]
